@@ -421,6 +421,60 @@ The TMDb cache layer lives in the [art-graph](https://github.com/ChiPowers/artis
 
 **Authentication** is a handshake between this repo and the frontend. The frontend uses NextAuth with the Google provider; after a successful Google sign-in, NextAuth's `session` callback mints an HS256 JWT signed with `NEXTAUTH_SECRET` and stores it on the browser session. The frontend attaches the JWT as `Authorization: Bearer <token>` on every `/game/*` request, and the backend's `require_auth` dependency decodes and verifies it using the same secret. A separate handshake runs during sign-in itself: the Next.js server (not the browser) calls `/auth/check-beta` with the user's email and the shared `INTERNAL_SECRET` in an `x-internal-secret` header, and the backend returns 200 only if the email is in the `beta_users` table. This two-call design separates the "who can authenticate" gate (Google plus `beta_users`) from the "who can call the API" gate (a valid HS256 token).
 
+## Versioning
+
+The backend follows [semantic versioning](https://semver.org), with one
+reading made explicit: the **major** version changes only for something
+radical, such as a rewrite onto a different framework that amounts to a new
+product. A **minor** release signals a breaking change, and a **patch** covers
+everything else. Releases are git tags `vX.Y.Z`, and the version lives only in
+`pyproject.toml`.
+
+### Who depends on it
+
+- **The frontend** ([cinema-frontend](https://github.com/ChiPowers/cinema-frontend)),
+  over HTTP: the routes under [API](#api), their request and response shapes,
+  the bearer-JWT handshake signed with `NEXTAUTH_SECRET`, and the
+  `/auth/check-beta` call authenticated with `INTERNAL_SECRET`.
+- **Whoever deploys it:** the environment variables and secrets under
+  [Configuration](#configuration), the Docker build arguments, and the
+  database schema.
+
+### What counts as breaking
+
+The test is whether something the frontend or a deployer was doing stops
+working. Not whether anything is new, and not how big the change is.
+
+**Not breaking** (a patch):
+
+- a new route, or a new optional field in a request or response;
+- a new optional environment variable with a working default;
+- a bug fix, even one that changes behaviour that was never documented, or
+  makes the code do what its documentation already said.
+
+**Breaking** (a minor):
+
+- removing or renaming a route, or changing a request or response so that the
+  frontend's existing calls fail or misread it;
+- a change to the authentication handshake;
+- a new required environment variable, secret or build argument, or a rename
+  of an existing one;
+- a database change that needs a migration or manual step before the new
+  version can run;
+- dropping support for a Python version.
+
+### How releases are made
+
+- **A release takes the highest level its contents need.** Several additions
+  that break nothing are one patch.
+- **Breaking changes are batched,** and the frontend is updated to match in
+  the same release where it can be.
+- **The version is changed when a release is cut, not in each pull request.**
+- **A breaking release says what to change.** Its release note, in
+  `docs/releases/vX.Y.0.md`, tells the frontend or the deployer what to do,
+  and this README is updated in the same release.
+- **Published tags never move.**
+
 ## Attribution
 
 Movie and actor data provided by [TMDb](https://www.themoviedb.org). This product uses the TMDb API but is not endorsed or certified by TMDb.
