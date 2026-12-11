@@ -1,8 +1,10 @@
 import logging
 import os
+from datetime import timedelta
 from importlib.util import find_spec
 
 from art_graph.cinema_data_providers.cache.cached_client import CachedTMDbClient
+from art_graph.cinema_data_providers.cache.operations import purge_expired
 from art_graph.cinema_data_providers.filters import MovieFilter
 from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 from art_graph.cinema_data_providers.tmdb.config import TMDbConfig
@@ -48,6 +50,11 @@ TMDB_CACHE_DISABLE = os.getenv("TMDB_CACHE_DISABLE", "").lower() == "true"
 # on each other when the cache and the app share one database.
 _TMDB_CACHE_INIT_LOCK_KEY = 0x746D6462  # "tmdb"
 
+# How long cached TMDb data stays usable. TMDb's API terms forbid caching its
+# data for longer than six months; older data is fetched again, and deleted
+# from the cache at startup.
+TMDB_CACHE_MAX_AGE = timedelta(days=90)
+
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
 TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280"
 
@@ -66,24 +73,33 @@ def normalise_db_url(url: str) -> str:
 
 
 def _cached_tmdb_client(config: TMDbConfig, engine: Engine) -> CachedTMDbClient:
-    """Build the cached client, serialising its schema creation on Postgres.
+    """Build the cached client, then delete expired data from the cache.
 
-    CachedTMDbClient runs Base.metadata.create_all in its constructor, and
-    CREATE TABLE IF NOT EXISTS is not race-safe on Postgres: instances starting
-    together during a rollout fail with DuplicateTable / a pg_type unique
-    violation. Hold a transaction-scoped advisory lock (released at commit, or
-    when the instance dies) around construction, as database.init_db does.
-    create_all runs on a second pooled connection; that is fine, the lock only
-    has to keep other instances out until it has committed.
+    CachedTMDbClient's constructor creates the cache tables, and drops and
+    recreates them if an older art-graph wrote them. Neither is race-safe on
+    Postgres: instances starting together during a rollout fail with
+    DuplicateTable / a pg_type unique violation, or drop tables another has
+    just created. So on Postgres, construction holds a transaction-scoped
+    advisory lock (released at commit, or when the instance dies), as
+    database.init_db does. The schema work runs on a second pooled connection;
+    that is fine, the lock only has to keep other instances out until it has
+    committed.
+
+    The purge runs after the lock is released. It is safe alongside writers and
+    other purges, so holding the lock would only keep other instances waiting.
     """
     if engine.dialect.name != "postgresql":
-        return CachedTMDbClient(config, engine=engine)
-    with engine.begin() as conn:
-        conn.execute(
-            text("SELECT pg_advisory_xact_lock(:key)"),
-            {"key": _TMDB_CACHE_INIT_LOCK_KEY},
-        )
-        return CachedTMDbClient(config, engine=engine)
+        client = CachedTMDbClient(config, engine=engine, max_age=TMDB_CACHE_MAX_AGE)
+    else:
+        with engine.begin() as conn:
+            conn.execute(
+                text("SELECT pg_advisory_xact_lock(:key)"),
+                {"key": _TMDB_CACHE_INIT_LOCK_KEY},
+            )
+            client = CachedTMDbClient(config, engine=engine, max_age=TMDB_CACHE_MAX_AGE)
+    deleted = purge_expired(engine, TMDB_CACHE_MAX_AGE)
+    logger.info("Deleted expired TMDb cache rows: %s", deleted)
+    return client
 
 
 def create_tmdb_client() -> TMDbClient:
@@ -107,7 +123,7 @@ def create_tmdb_client() -> TMDbClient:
         # URL.create keeps the path verbatim; "sqlite:///" + path would parse a
         # "?" in it as the start of a query string and open another file.
         engine = create_engine(URL.create("sqlite", database=TMDB_CACHE_PATH))
-        return CachedTMDbClient(config, engine=engine)
+        return _cached_tmdb_client(config, engine)
     else:
         raise RuntimeError(
             "TMDB_CACHE_URL (a database URL) or TMDB_CACHE_PATH (a SQLite file "
