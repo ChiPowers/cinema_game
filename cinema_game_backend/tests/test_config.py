@@ -137,8 +137,9 @@ class TestCreateTmdbClient:
             config, "create_engine", lambda url, **kw: seen.append(url) or fake_engine
         )
         monkeypatch.setattr(
-            config, "CachedTMDbClient", lambda cfg, engine: ("client", engine)
+            config, "CachedTMDbClient", lambda cfg, engine, **kw: ("client", engine)
         )
+        monkeypatch.setattr(config, "purge_expired", lambda engine, max_age: {})
 
         assert config.create_tmdb_client() == ("client", fake_engine)
         assert seen == ["postgresql+psycopg://u:p@h/db"]
@@ -156,6 +157,71 @@ class TestCreateTmdbClient:
         assert "ignoring TMDB_CACHE_PATH" in caplog.text
         assert (tmp_path / "new.db").exists()
         assert not (tmp_path / "old.db").exists()
+
+    @pytest.mark.parametrize("setting", ["TMDB_CACHE_PATH", "TMDB_CACHE_URL"])
+    def test_cache_expires_within_tmdb_terms(self, monkeypatch, tmp_path, setting):
+        from datetime import timedelta
+
+        from cinema_game_backend import config
+
+        db = tmp_path / "cache.db"
+        monkeypatch.setattr(config, "TMDB_CACHE_DISABLE", False)
+        monkeypatch.setattr(config, "TMDB_CACHE_PATH", None)
+        monkeypatch.setattr(config, "TMDB_CACHE_URL", None)
+        value = str(db) if setting == "TMDB_CACHE_PATH" else f"sqlite:///{db}"
+        monkeypatch.setattr(config, setting, value)
+
+        client = config.create_tmdb_client()
+
+        # TMDb's terms forbid caching its data for longer than six months.
+        assert client.max_age == config.TMDB_CACHE_MAX_AGE
+        assert config.TMDB_CACHE_MAX_AGE <= timedelta(days=180)
+
+    def test_startup_purges_expired_rows(self, monkeypatch, tmp_path):
+        from datetime import timedelta
+
+        from art_graph.cinema_data_providers.cache.operations import (
+            store_person_movies,
+        )
+        from art_graph.cinema_data_providers.cache.orm_models import (
+            CreditRecord,
+            MovieRecord,
+            PersonRecord,
+            utcnow,
+        )
+        from art_graph.cinema_data_providers.cache.schema import ensure_schema
+        from art_graph.cinema_data_providers.tmdb_models import (
+            MovieCreditRole,
+            Person,
+        )
+        from sqlalchemy import create_engine, func, select, update
+        from sqlalchemy.orm import Session
+
+        from cinema_game_backend import config
+
+        db = tmp_path / "cache.db"
+        engine = create_engine(f"sqlite:///{db}")
+        ensure_schema(engine)
+        expired = utcnow() - config.TMDB_CACHE_MAX_AGE - timedelta(days=1)
+        with Session(bind=engine) as session:
+            store_person_movies(
+                session,
+                Person(id=1, name="Old Actor"),
+                [MovieCreditRole(id=10, title="Old Movie")],
+            )
+            for model in (CreditRecord, MovieRecord, PersonRecord):
+                session.execute(update(model).values(fetched_at=expired))
+            session.commit()
+        engine.dispose()
+
+        monkeypatch.setattr(config, "TMDB_CACHE_DISABLE", False)
+        monkeypatch.setattr(config, "TMDB_CACHE_URL", None)
+        monkeypatch.setattr(config, "TMDB_CACHE_PATH", str(db))
+        client = config.create_tmdb_client()
+
+        with Session(bind=client.engine) as session:
+            for model in (CreditRecord, MovieRecord, PersonRecord):
+                assert session.scalar(select(func.count()).select_from(model)) == 0
 
     def test_blank_cache_url_env_falls_back_to_path(self, monkeypatch):
         import importlib

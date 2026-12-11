@@ -9,9 +9,9 @@ authors = [
 license = "MIT"
 readme = "README.md"
 # Upper bound is required: Poetry cannot resolve dependencies that cap
-# themselves at <4.0 against an unbounded range. Equivalent to the old
-# Poetry-style `python = "^3.11"`.
-requires-python = ">=3.11,<4.0"
+# themselves at <4.0 against an unbounded range. The floor is 3.11.5 because
+# art-graph requires it.
+requires-python = ">=3.11.5,<4.0"
 dependencies = [
     "fastapi>=0.135.2,<0.136.0",
     "uvicorn>=0.30.0,<0.31.0",
@@ -44,7 +44,7 @@ packages = [{ include = "cinema_game_backend" }]
 # Source enrichment only. These two are git dependencies, not on PyPI; the
 # version constraint lives in [project.dependencies] above and the source here.
 [tool.poetry.dependencies]
-art-graph = { git = "https://github.com/newexo/artist-graph.git", tag = "v0.3.0" }
+art-graph = { git = "https://github.com/newexo/artist-graph.git", tag = "v0.4.0" }
 reusable-llm-provider = { git = "https://github.com/newexo/reusable-llm-provider.git", tag = "v0.8.0" }
 
 [tool.poetry.group.dev.dependencies]
