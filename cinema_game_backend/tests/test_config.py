@@ -223,6 +223,64 @@ class TestCreateTmdbClient:
             for model in (CreditRecord, MovieRecord, PersonRecord):
                 assert session.scalar(select(func.count()).select_from(model)) == 0
 
+    def test_failed_purge_does_not_stop_startup(self, monkeypatch, tmp_path, caplog):
+        from sqlalchemy.exc import OperationalError
+
+        from cinema_game_backend import config
+
+        def failing_purge(engine, max_age):
+            raise OperationalError("DELETE", {}, Exception("database is locked"))
+
+        monkeypatch.setattr(config, "TMDB_CACHE_DISABLE", False)
+        monkeypatch.setattr(config, "TMDB_CACHE_URL", None)
+        monkeypatch.setattr(config, "TMDB_CACHE_PATH", str(tmp_path / "cache.db"))
+        monkeypatch.setattr(config, "purge_expired", failing_purge)
+
+        # Reads ignore expired rows, so the backend must still start.
+        client = config.create_tmdb_client()
+
+        assert client.max_age == config.TMDB_CACHE_MAX_AGE
+        assert "Deleting expired TMDb cache rows failed" in caplog.text
+
+    def test_running_instance_purges_periodically(self, monkeypatch, tmp_path):
+        import asyncio
+        from datetime import timedelta
+
+        from cinema_game_backend import config
+
+        monkeypatch.setattr(config, "TMDB_CACHE_DISABLE", False)
+        monkeypatch.setattr(config, "TMDB_CACHE_URL", None)
+        monkeypatch.setattr(config, "TMDB_CACHE_PATH", str(tmp_path / "cache.db"))
+        client = config.create_tmdb_client()
+
+        purged = []
+
+        async def run():
+            task = asyncio.create_task(
+                config.purge_tmdb_cache_periodically(
+                    client, interval=timedelta(milliseconds=1)
+                )
+            )
+            while len(purged) < 2:
+                await asyncio.sleep(0.001)
+            task.cancel()
+
+        monkeypatch.setattr(config, "purge_tmdb_cache", purged.append)
+        asyncio.run(asyncio.wait_for(run(), timeout=5))
+
+        assert purged[:2] == [client.engine, client.engine]
+        # Purging at least daily keeps a long-lived instance well inside
+        # TMDb's six-month limit.
+        assert config.TMDB_CACHE_PURGE_INTERVAL <= timedelta(days=1)
+
+    def test_periodic_purge_is_a_no_op_without_cache(self):
+        import asyncio
+
+        from cinema_game_backend import config
+
+        # Returns immediately rather than looping on a client with no cache.
+        asyncio.run(asyncio.wait_for(config.purge_tmdb_cache_periodically(object()), 1))
+
     def test_blank_cache_url_env_falls_back_to_path(self, monkeypatch):
         import importlib
 

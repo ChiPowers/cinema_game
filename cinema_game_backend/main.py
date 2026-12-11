@@ -1,5 +1,6 @@
+import asyncio
 import os
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +11,7 @@ from .config import (
     INTERNAL_SECRET,
     NEXTAUTH_SECRET,
     create_tmdb_client,
+    purge_tmdb_cache_periodically,
     validate_llm_config,
 )
 from .database import init_db, seed_beta_users
@@ -37,7 +39,15 @@ async def lifespan(app: FastAPI):
     # reach, so it does not belong on the cold-start path.
     validate_llm_config()
     app.state.llm = None
-    yield
+    # Startup purged the cache once; keep purging while the app runs, so a
+    # long-lived instance stays within TMDb's caching limit.
+    purge_task = asyncio.create_task(purge_tmdb_cache_periodically(app.state.tmdb))
+    try:
+        yield
+    finally:
+        purge_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await purge_task
 
 
 # Version comes from the installed package metadata rather than a literal, so

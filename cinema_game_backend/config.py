@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import os
 from datetime import timedelta
@@ -16,6 +17,7 @@ from reusable_llm_provider.config import (
 )
 from reusable_llm_provider.providers import create_provider
 from sqlalchemy import URL, Engine, create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from . import directories
 from .env import load_cinema_game_env
@@ -54,6 +56,11 @@ _TMDB_CACHE_INIT_LOCK_KEY = 0x746D6462  # "tmdb"
 # data for longer than six months; older data is fetched again, and deleted
 # from the cache at startup.
 TMDB_CACHE_MAX_AGE = timedelta(days=90)
+
+# How often a running instance deletes expired data, on top of the purge at
+# startup. Startup alone is not enough: an instance that ran for more than
+# three months without a restart would keep rows past TMDb's six-month limit.
+TMDB_CACHE_PURGE_INTERVAL = timedelta(days=1)
 
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
 TMDB_BACKDROP_BASE = "https://image.tmdb.org/t/p/w1280"
@@ -97,9 +104,38 @@ def _cached_tmdb_client(config: TMDbConfig, engine: Engine) -> CachedTMDbClient:
                 {"key": _TMDB_CACHE_INIT_LOCK_KEY},
             )
             client = CachedTMDbClient(config, engine=engine, max_age=TMDB_CACHE_MAX_AGE)
-    deleted = purge_expired(engine, TMDB_CACHE_MAX_AGE)
-    logger.info("Deleted expired TMDb cache rows: %s", deleted)
+    purge_tmdb_cache(engine)
     return client
+
+
+def purge_tmdb_cache(engine: Engine) -> None:
+    """Delete expired data from the cache, logging rather than raising on a
+    database error.
+
+    Reads already ignore expired rows, so a failed purge is housekeeping that
+    the next one retries; it must not stop the backend from starting.
+    """
+    try:
+        deleted = purge_expired(engine, TMDB_CACHE_MAX_AGE)
+    except SQLAlchemyError:
+        logger.exception("Deleting expired TMDb cache rows failed")
+        return
+    logger.info("Deleted expired TMDb cache rows: %s", deleted)
+
+
+async def purge_tmdb_cache_periodically(
+    client: TMDbClient, interval: timedelta = TMDB_CACHE_PURGE_INTERVAL
+) -> None:
+    """Purge the cache every ``interval`` for as long as the app runs.
+
+    Returns at once when the client has no cache. The purge runs in a worker
+    thread so the event loop keeps serving requests.
+    """
+    if not isinstance(client, CachedTMDbClient):
+        return
+    while True:
+        await asyncio.sleep(interval.total_seconds())
+        await asyncio.to_thread(purge_tmdb_cache, client.engine)
 
 
 def create_tmdb_client() -> TMDbClient:
