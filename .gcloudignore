@@ -1,0 +1,17 @@
+# What `gcloud builds submit` uploads: only what the images need. Everything
+# else is excluded, so secrets, the frontend submodule and local files never
+# leave the machine.
+/*
+!/cinema_game_backend/
+!/functional_tests/
+!/pyproject.toml
+!/poetry.lock
+!/README.md
+!/Dockerfile
+!/.dockerignore
+!/Dockerfile.test
+!/Dockerfile.test.dockerignore
+__pycache__/
+*.pyc
+*.db
+.pytest_cache/

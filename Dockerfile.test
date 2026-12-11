@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# The functional tests, run inside the production backend image.
+#
+# Built on top of an image built from ./Dockerfile, so the tests run against
+# exactly what is deployed, plus pytest and the tests themselves. BuildKit
+# reads Dockerfile.test.dockerignore for this build, which, unlike
+# .dockerignore, lets functional_tests/ into the context.
+#
+#   docker build -t cinema-backend .
+#   docker build -f Dockerfile.test --build-arg BASE_IMAGE=cinema-backend .
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+USER root
+RUN poetry install --only dev --no-root
+COPY --chown=appuser:appuser functional_tests ./functional_tests
+USER appuser
+
+HEALTHCHECK NONE
+CMD ["pytest", "-p", "no:cacheprovider", "-v", "functional_tests/"]

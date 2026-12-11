@@ -1,25 +1,20 @@
 """Functional tests for environment setup and configuration.
 
-These tests verify that the secrets/.env file exists and contains the necessary
-API keys for the backend to function.
+These tests verify that the variables the backend needs are set. They may come
+from secrets/.env or from the environment, as in a container, where values
+already set are not overridden by the file.
 """
 
 import os
 
-from cinema_game_backend.directories import secrets
 from cinema_game_backend.env import load_cinema_game_env
 
 
 class TestEnvironmentSetup:
     """Test environment configuration and secrets."""
 
-    def test_env_file_exists(self):
-        """Test that .env file exists in secrets directory."""
-        env_path = secrets(".env")
-        assert os.path.exists(env_path), f".env file not found at {env_path}"
-
     def test_env_loads_without_error(self):
-        """Test that .env file can be loaded without errors."""
+        """Loading secrets/.env succeeds, including when there is none."""
         load_cinema_game_env()
 
     def test_selected_provider_credentials_present(self):

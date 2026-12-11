@@ -1,0 +1,25 @@
+# Builds the production backend image, then the functional-test image on top
+# of it, and pushes the test image. Run from the repository root:
+#
+#   gcloud builds submit --project cinem-project \
+#     --config cloudbuild.functional-tests.yaml \
+#     --substitutions=_TAG=$(git rev-parse --short HEAD)
+steps:
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]
+    args: ["build", "--build-arg", "LLM_EXTRA=vertex", "-t", "cinema-backend:build", "."]
+  - name: gcr.io/cloud-builders/docker
+    env: ["DOCKER_BUILDKIT=1"]
+    args:
+      - build
+      - -f
+      - Dockerfile.test
+      - --build-arg
+      - BASE_IMAGE=cinema-backend:build
+      - -t
+      - us-central1-docker.pkg.dev/$PROJECT_ID/cinema/backend-functional-tests:${_TAG}
+      - .
+images:
+  - us-central1-docker.pkg.dev/$PROJECT_ID/cinema/backend-functional-tests:${_TAG}
+substitutions:
+  _TAG: manual
