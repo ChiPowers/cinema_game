@@ -16,6 +16,7 @@ from reusable_llm_provider.config import (
 )
 from reusable_llm_provider.providers import create_provider
 from sqlalchemy import URL, Engine, create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from . import directories
 from .env import load_cinema_game_env
@@ -97,8 +98,15 @@ def _cached_tmdb_client(config: TMDbConfig, engine: Engine) -> CachedTMDbClient:
                 {"key": _TMDB_CACHE_INIT_LOCK_KEY},
             )
             client = CachedTMDbClient(config, engine=engine, max_age=TMDB_CACHE_MAX_AGE)
-    deleted = purge_expired(engine, TMDB_CACHE_MAX_AGE)
-    logger.info("Deleted expired TMDb cache rows: %s", deleted)
+    # A failed purge must not stop the backend from starting. Reads already
+    # ignore expired rows, so the only cost is that they stay stored until the
+    # next successful purge.
+    try:
+        deleted = purge_expired(engine, TMDB_CACHE_MAX_AGE)
+    except SQLAlchemyError:
+        logger.exception("Could not purge expired TMDb cache rows")
+    else:
+        logger.info("Deleted expired TMDb cache rows: %s", deleted)
     return client
 
 

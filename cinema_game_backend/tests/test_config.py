@@ -173,9 +173,34 @@ class TestCreateTmdbClient:
 
         client = config.create_tmdb_client()
 
-        # TMDb's terms forbid caching its data for longer than six months.
-        assert client.max_age == config.TMDB_CACHE_MAX_AGE
-        assert config.TMDB_CACHE_MAX_AGE <= timedelta(days=180)
+        try:
+            # TMDb's terms forbid caching its data for longer than six months.
+            assert client.max_age == config.TMDB_CACHE_MAX_AGE
+            assert config.TMDB_CACHE_MAX_AGE <= timedelta(days=180)
+        finally:
+            client.engine.dispose()
+
+    def test_failed_purge_does_not_stop_startup(self, monkeypatch, caplog, tmp_path):
+        from sqlalchemy.exc import OperationalError
+
+        from cinema_game_backend import config
+
+        def failing_purge(engine, max_age):
+            raise OperationalError("DELETE", {}, Exception("lock timeout"))
+
+        monkeypatch.setattr(config, "TMDB_CACHE_DISABLE", False)
+        monkeypatch.setattr(config, "TMDB_CACHE_URL", None)
+        monkeypatch.setattr(config, "TMDB_CACHE_PATH", str(tmp_path / "cache.db"))
+        monkeypatch.setattr(config, "purge_expired", failing_purge)
+
+        with caplog.at_level("ERROR"):
+            client = config.create_tmdb_client()
+
+        try:
+            assert client.max_age == config.TMDB_CACHE_MAX_AGE
+            assert "Could not purge expired TMDb cache rows" in caplog.text
+        finally:
+            client.engine.dispose()
 
     def test_startup_purges_expired_rows(self, monkeypatch, tmp_path):
         from datetime import timedelta
