@@ -34,7 +34,7 @@ jobs:
     - name: Install Poetry
       uses: snok/install-poetry@v1
       with:
-        version: 2.4.3
+        version: 2.5.1
         virtualenvs-create: true
         # In-project so the virtualenv can be cached by path below. Local
         # development uses a conda environment and is unaffected by this.
@@ -96,7 +96,7 @@ jobs:
     - name: Install Poetry
       uses: snok/install-poetry@v1
       with:
-        version: 2.4.3
+        version: 2.5.1
         virtualenvs-create: true
         virtualenvs-in-project: true
 
@@ -128,7 +128,7 @@ jobs:
     - name: Install Poetry
       uses: snok/install-poetry@v1
       with:
-        version: 2.4.3
+        version: 2.5.1
         virtualenvs-create: true
         virtualenvs-in-project: true
 
@@ -153,7 +153,7 @@ jobs:
     - name: Install Poetry
       uses: snok/install-poetry@v1
       with:
-        version: 2.4.3
+        version: 2.5.1
         virtualenvs-create: true
         virtualenvs-in-project: true
 
