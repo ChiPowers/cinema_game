@@ -44,8 +44,8 @@ packages = [{ include = "cinema_game_backend" }]
 # Source enrichment only. These two are git dependencies, not on PyPI; the
 # version constraint lives in [project.dependencies] above and the source here.
 [tool.poetry.dependencies]
-art-graph = { git = "https://github.com/newexo/artist-graph.git", tag = "v0.4.0" }
-reusable-llm-provider = { git = "https://github.com/newexo/reusable-llm-provider.git", tag = "v0.8.0" }
+art-graph = { git = "https://github.com/newexo/artist-graph.git", tag = "v0.5.1" }
+reusable-llm-provider = { git = "https://github.com/newexo/reusable-llm-provider.git", tag = "v0.9.2" }
 
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.15.6"
