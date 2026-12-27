@@ -31,7 +31,7 @@ class ValidationResult(BaseModel):
 
 class Actor(BaseModel):
     name: str
-    id: EntityId
+    id: EntityId | None
     profile_url: str | None = None
 
 

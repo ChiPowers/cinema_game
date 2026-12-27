@@ -2,13 +2,14 @@
 # Smoke-test a built backend image the way docker-compose runs it: a named
 # volume at /data, the SQLite database on it, and the app started by the
 # image's own CMD. Unit tests never build or run the image, so this is the
-# only check that the Dockerfile, the /data volume, the strikes migration
+# only check that the Dockerfile, the /data volume, the schema migrations
 # and beta-user seeding still work together.
 #
 # Scenarios:
 #   empty   a fresh volume; the app must create its tables
-#   legacy  a database from before the strikes column; the app must migrate
-#           it on startup and still load the game already in it
+#   legacy  a database from before the strikes column, the source column and
+#           string actor IDs; the app must migrate it on startup and still
+#           load the game already in it
 #
 # Usage: scripts/container_smoke.sh <image>
 # Example:

@@ -27,18 +27,58 @@ from cinema_game_backend.database import (
 def _make_game(game_id="test-123"):
     return {
         "id": game_id,
-        "start_actor": {"name": "Brad Pitt", "id": 287},
-        "end_actor": {"name": "Colin Firth", "id": 1891},
+        "start_actor": {"name": "Brad Pitt", "id": "287"},
+        "end_actor": {"name": "Colin Firth", "id": "1891"},
         "difficulty": "medium",
         "known_solution": [
-            {"type": "actor", "name": "Brad Pitt", "id": 287},
-            {"type": "movie", "title": "12 Years a Slave", "id": 76203},
-            {"type": "actor", "name": "Michael Fassbender", "id": 17288},
+            {"type": "actor", "name": "Brad Pitt", "id": "287"},
+            {"type": "movie", "title": "12 Years a Slave", "id": "76203"},
+            {"type": "actor", "name": "Michael Fassbender", "id": "17288"},
         ],
         "moves": [],
-        "current_actor": {"name": "Brad Pitt", "id": 287},
+        "current_actor": {"name": "Brad Pitt", "id": "287"},
         "status": "in_progress",
     }
+
+
+def _create_legacy_games_table(*, current_actor_id: int) -> None:
+    """The games table as it was before string IDs, with one stored game."""
+    engine = get_engine()
+    metadata.drop_all(engine)
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                """
+            CREATE TABLE games (
+                id TEXT PRIMARY KEY,
+                start_actor_name TEXT NOT NULL,
+                start_actor_id INTEGER NOT NULL,
+                end_actor_name TEXT NOT NULL,
+                end_actor_id INTEGER NOT NULL,
+                difficulty TEXT NOT NULL,
+                known_solution TEXT NOT NULL,
+                moves TEXT NOT NULL DEFAULT '[]',
+                current_actor_name TEXT NOT NULL,
+                current_actor_id INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'in_progress',
+                strikes INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO games (id, start_actor_name, start_actor_id,"
+                " end_actor_name, end_actor_id, difficulty, known_solution,"
+                " moves, current_actor_name, current_actor_id)"
+                " VALUES ('old', 'Brad Pitt', 287, 'Colin Firth', 1891, 'easy',"
+                ' \'[{"type": "actor", "name": "Brad Pitt", "id": 287}]\','
+                " '[]', 'Michael Fassbender', :current)"
+            ),
+            {"current": current_actor_id},
+        )
 
 
 class TestInitDb:
@@ -85,6 +125,43 @@ class TestInitDb:
             )
         init_db()
         assert load_game("old")["strikes"] == 0
+
+    def test_migrates_integer_actor_ids_to_text(self):
+        """Games stored with TMDb's integer IDs keep them, as strings."""
+        _create_legacy_games_table(current_actor_id=17288)
+        init_db()
+        loaded = load_game("old")
+        assert loaded["start_actor"]["id"] == "287"
+        assert loaded["end_actor"]["id"] == "1891"
+        assert loaded["current_actor"]["id"] == "17288"
+        assert loaded["source"] == "tmdb"
+
+    def test_migration_turns_the_old_zero_marker_into_no_id(self):
+        _create_legacy_games_table(current_actor_id=0)
+        init_db()
+        assert load_game("old")["current_actor"]["id"] is None
+
+    def test_migrated_columns_hold_text(self):
+        """A digit string must not come back as a number (SQLite affinity)."""
+        _create_legacy_games_table(current_actor_id=17288)
+        init_db()
+        game = load_game("old")
+        update_game("old", [], {"name": "Michael Fassbender", "id": "17288"}, "won")
+        assert load_game("old")["current_actor"]["id"] == "17288"
+        assert game["start_actor"]["id"] == "287"
+        columns = {c["name"]: c for c in inspect(get_engine()).get_columns("games")}
+        for name in ("start_actor_id", "end_actor_id", "current_actor_id"):
+            assert columns[name]["type"].python_type is str
+            assert columns[name]["nullable"] is True
+
+    def test_migration_is_idempotent(self):
+        _create_legacy_games_table(current_actor_id=17288)
+        init_db()
+        init_db()
+        loaded = load_game("old")
+        assert loaded["start_actor"]["id"] == "287"
+        assert loaded["strikes"] == 0
+        assert loaded["source"] == "tmdb"
 
     @pytest.mark.skipif(
         not os.getenv("TEST_DATABASE_URL", "").startswith("postgres"),
@@ -159,8 +236,8 @@ class TestSaveAndLoadGame:
         loaded = load_game("test-123")
         assert loaded is not None
         assert loaded["id"] == "test-123"
-        assert loaded["start_actor"] == {"name": "Brad Pitt", "id": 287}
-        assert loaded["end_actor"] == {"name": "Colin Firth", "id": 1891}
+        assert loaded["start_actor"] == {"name": "Brad Pitt", "id": "287"}
+        assert loaded["end_actor"] == {"name": "Colin Firth", "id": "1891"}
         assert loaded["difficulty"] == "medium"
         assert loaded["status"] == "in_progress"
         assert loaded["moves"] == []
@@ -168,6 +245,28 @@ class TestSaveAndLoadGame:
 
     def test_load_nonexistent(self):
         assert load_game("does-not-exist") is None
+
+    def test_digit_string_ids_stay_strings(self):
+        save_game(_make_game())
+        assert load_game("test-123")["current_actor"]["id"] == "287"
+
+    def test_wikidata_ids_round_trip(self):
+        game = _make_game()
+        game["start_actor"] = {"name": "Brad Pitt", "id": "Q35332"}
+        game["source"] = "wikidata"
+        save_game(game)
+        loaded = load_game("test-123")
+        assert loaded["start_actor"]["id"] == "Q35332"
+        assert loaded["source"] == "wikidata"
+
+    def test_source_defaults_to_tmdb(self):
+        save_game(_make_game())
+        assert load_game("test-123")["source"] == "tmdb"
+
+    def test_current_actor_without_id(self):
+        save_game(_make_game())
+        update_game("test-123", [], {"name": "Nobody", "id": None}, "in_progress")
+        assert load_game("test-123")["current_actor"]["id"] is None
 
     def test_known_solution_round_trips_as_list(self):
         game = _make_game()
@@ -201,7 +300,7 @@ class TestUpdateGame:
                 "to_actor": "Michael Fassbender",
             }
         ]
-        new_actor = {"name": "Michael Fassbender", "id": 17288}
+        new_actor = {"name": "Michael Fassbender", "id": "17288"}
         update_game("test-123", new_moves, new_actor, "in_progress")
 
         loaded = load_game("test-123")

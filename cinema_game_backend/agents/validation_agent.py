@@ -95,7 +95,7 @@ async def _check_candidate(
     tmdb: TMDbClient,
     movie,
     from_actor: str,
-    from_actor_id: EntityId,
+    from_actor_id: EntityId | None,
     to_actor: str,
     llm,
 ):
@@ -130,7 +130,7 @@ async def validate_move(
     movie_title: str,
     to_actor: str,
     *,
-    from_actor_id: EntityId,
+    from_actor_id: EntityId | None,
     llm=None,
 ) -> ValidationResult:
     """

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from cinema_game_backend.dependencies import get_llm, get_tmdb, require_auth
 from cinema_game_backend.main import app
 from cinema_game_backend.models.game import ValidationResult
-from cinema_game_backend.routes.game import _reached_end
+from cinema_game_backend.routes.game import _reached_end, _resolve_actor
 
 # --- Pure logic: _reached_end ---
 
@@ -15,43 +15,89 @@ from cinema_game_backend.routes.game import _reached_end
 class TestReachedEnd:
     def test_match_by_id(self):
         assert (
-            _reached_end(1891, "Colin Firth", {"name": "Colin Firth", "id": 1891})
+            _reached_end("1891", "Colin Firth", {"name": "Colin Firth", "id": "1891"})
+            is True
+        )
+
+    def test_match_by_wikidata_id(self):
+        assert (
+            _reached_end("Q8016", "Colin Firth", {"name": "Colin Firth", "id": "Q8016"})
+            is True
+        )
+
+    def test_legacy_integer_end_actor_id(self):
+        """A game stored before string IDs holds its end actor's ID as an int."""
+        assert (
+            _reached_end("1891", "Sir Colin Firth", {"name": "Colin Firth", "id": 1891})
             is True
         )
 
     def test_match_by_name_fallback(self):
         assert (
-            _reached_end(0, "Colin Firth", {"name": "Colin Firth", "id": 1891}) is True
+            _reached_end(None, "Colin Firth", {"name": "Colin Firth", "id": "1891"})
+            is True
         )
 
     def test_case_insensitive_name(self):
-        assert _reached_end(0, "colin firth", {"name": "Colin Firth", "id": 0}) is True
+        assert (
+            _reached_end(None, "colin firth", {"name": "Colin Firth", "id": None})
+            is True
+        )
 
     def test_whitespace_stripped(self):
         assert (
-            _reached_end(0, "  Colin Firth  ", {"name": "Colin Firth", "id": 0}) is True
+            _reached_end(None, "  Colin Firth  ", {"name": "Colin Firth", "id": None})
+            is True
         )
 
     def test_no_match(self):
         assert (
-            _reached_end(287, "Brad Pitt", {"name": "Colin Firth", "id": 1891}) is False
+            _reached_end("287", "Brad Pitt", {"name": "Colin Firth", "id": "1891"})
+            is False
         )
 
-    def test_id_zero_falls_through_to_name(self):
-        assert _reached_end(0, "Brad Pitt", {"name": "Colin Firth", "id": 0}) is False
+    def test_no_id_falls_through_to_name(self):
+        assert (
+            _reached_end(None, "Brad Pitt", {"name": "Colin Firth", "id": None})
+            is False
+        )
 
     def test_different_id_same_name(self):
-        """Name match wins even if IDs differ (one is 0)."""
+        """Name match wins even if one ID is missing."""
         assert (
-            _reached_end(0, "Colin Firth", {"name": "Colin Firth", "id": 1891}) is True
+            _reached_end(None, "Colin Firth", {"name": "Colin Firth", "id": "1891"})
+            is True
         )
 
     def test_same_id_different_name(self):
         """ID match wins regardless of name."""
         assert (
-            _reached_end(1891, "Sir Colin Firth", {"name": "Colin Firth", "id": 1891})
+            _reached_end(
+                "1891", "Sir Colin Firth", {"name": "Colin Firth", "id": "1891"}
+            )
             is True
         )
+
+
+class TestResolveActor:
+    async def test_found_returns_string_id(self):
+        tmdb = AsyncMock()
+        tmdb.search_person = AsyncMock(return_value=Person(name="Brad Pitt", id=287))
+        actor = await _resolve_actor(tmdb, "brad pitt")
+        assert actor["id"] == "287"
+        assert actor["name"] == "Brad Pitt"
+
+    async def test_not_found_has_no_id(self):
+        tmdb = AsyncMock()
+        tmdb.search_person = AsyncMock(return_value=None)
+        actor = await _resolve_actor(tmdb, "Nobody")
+        assert actor == {"name": "Nobody", "id": None, "profile_url": None}
+
+    async def test_not_found_uses_fallback(self):
+        tmdb = AsyncMock()
+        tmdb.search_person = AsyncMock(return_value=None)
+        actor = await _resolve_actor(tmdb, "Nobody", fallback_id="287")
+        assert actor["id"] == "287"
 
 
 # --- FastAPI integration tests ---
@@ -203,10 +249,10 @@ class TestMakeMove:
         assert data["valid"] is True
         assert data["game_status"] == "in_progress"
         assert data["current_actor"]["name"] == "Michael Fassbender"
-        assert data["current_actor"]["id"] == 17288
+        assert data["current_actor"]["id"] == "17288"
         assert data["movie_title"] == "12 Years a Slave"
         # from_actor is anchored by the current actor's TMDb id, not just name.
-        assert mock_validate.call_args.kwargs["from_actor_id"] == 287
+        assert mock_validate.call_args.kwargs["from_actor_id"] == "287"
 
     def test_invalid_move(self, client):
         game_id = self._create_game(client)
