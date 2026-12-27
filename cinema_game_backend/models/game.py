@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from .ids import EntityId
+
 
 class Confidence(StrEnum):
     low = "low"
@@ -14,7 +16,7 @@ class ValidationResult(BaseModel):
     valid: bool
     explanation: str
     confidence: Confidence = Confidence.high
-    movie_id: int | None = None
+    movie_id: EntityId | None = None
     movie_title: str | None = None
     movie_year: str | None = None
     poster_url: str | None = None
@@ -23,20 +25,20 @@ class ValidationResult(BaseModel):
     to_actor_found: bool = False
     from_actor_name: str | None = None
     to_actor_name: str | None = None
-    to_actor_id: int | None = None
+    to_actor_id: EntityId | None = None
     to_actor_profile_url: str | None = None
 
 
 class Actor(BaseModel):
     name: str
-    id: int
+    id: EntityId
     profile_url: str | None = None
 
 
 class MovieStep(BaseModel):
     type: Literal["movie"]
     title: str
-    id: int
+    id: EntityId
     year: str | None = None
     poster_url: str | None = None
     backdrop_url: str | None = None
@@ -45,7 +47,7 @@ class MovieStep(BaseModel):
 class ActorStep(BaseModel):
     type: Literal["actor"]
     name: str
-    id: int
+    id: EntityId
     profile_url: str | None = None
 
 
@@ -53,13 +55,13 @@ class Move(BaseModel):
     from_actor: str
     movie: str
     to_actor: str
-    movie_id: int | None = None
+    movie_id: EntityId | None = None
     movie_title: str | None = None
     movie_year: str | None = None
     poster_url: str | None = None
     backdrop_url: str | None = None
-    from_actor_id: int | None = None
-    to_actor_id: int | None = None
+    from_actor_id: EntityId | None = None
+    to_actor_id: EntityId | None = None
 
 
 class GameState(BaseModel):
@@ -91,7 +93,7 @@ class MoveRequest(BaseModel):
 class MoveResponse(BaseModel):
     valid: bool
     explanation: str
-    movie_id: int | None = None
+    movie_id: EntityId | None = None
     movie_title: str | None = None
     movie_year: str | None = None
     poster_url: str | None = None
