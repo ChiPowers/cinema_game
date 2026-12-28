@@ -106,13 +106,18 @@ def init_db(engine: Engine | None = None):
     pg_type. Overlapping Cloud Run instances run this at startup, so on Postgres
     the whole routine is serialised with a transaction-scoped advisory lock
     (released automatically at commit/rollback, even if the instance dies).
-    SQLite serialises writers itself.
+    On SQLite, Python's sqlite3 driver does not open a transaction for DDL, so
+    each statement would commit on its own and an interrupted table rebuild
+    would leave the games behind in the old table. An explicit BEGIN IMMEDIATE
+    makes the whole routine atomic and serialises it across processes.
     """
     with (engine or get_engine()).begin() as conn:
         if conn.dialect.name == "postgresql":
             conn.execute(
                 text("SELECT pg_advisory_xact_lock(:key)"), {"key": _INIT_LOCK_KEY}
             )
+        elif conn.dialect.name == "sqlite":
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
         metadata.create_all(conn, checkfirst=True)
         _add_missing_columns(conn)
         _migrate_to_string_ids(conn)

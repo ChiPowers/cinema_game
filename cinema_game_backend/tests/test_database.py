@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, event, inspect, text
 
 from cinema_game_backend.database import (
     _format_timestamp,
@@ -162,6 +162,36 @@ class TestInitDb:
         assert loaded["start_actor"]["id"] == "287"
         assert loaded["strikes"] == 0
         assert loaded["source"] == "tmdb"
+
+    @pytest.mark.parametrize(
+        "statement",
+        ["CREATE TABLE games", "INSERT INTO games", "DROP TABLE", "ALTER TABLE games"],
+    )
+    def test_interrupted_migration_loses_no_games(self, statement):
+        """A migration that dies partway rolls back, and the next one succeeds."""
+        engine = get_engine()
+        if engine.dialect.name != "sqlite" and statement != "ALTER TABLE games":
+            pytest.skip("only SQLite rebuilds the table")
+        _create_legacy_games_table(current_actor_id=17288)
+        tables = set(inspect(engine).get_table_names())
+
+        def interrupt(conn, cursor, sql, parameters, context, executemany):
+            if sql.strip().startswith(statement):
+                raise RuntimeError("interrupted")
+
+        event.listen(engine, "before_cursor_execute", interrupt)
+        try:
+            with pytest.raises(RuntimeError, match="interrupted"):
+                init_db()
+        finally:
+            event.remove(engine, "before_cursor_execute", interrupt)
+        assert set(inspect(engine).get_table_names()) == tables
+
+        init_db()
+        loaded = load_game("old")
+        assert loaded["start_actor"]["id"] == "287"
+        assert loaded["current_actor"]["id"] == "17288"
+        assert set(inspect(engine).get_table_names()) == {"games", "beta_users"}
 
     @pytest.mark.skipif(
         not os.getenv("TEST_DATABASE_URL", "").startswith("postgres"),
