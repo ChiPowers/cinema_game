@@ -31,7 +31,9 @@ def test_startup_fails_when_provider_unconfigured(monkeypatch):
     # fails on a message it was never about.
     monkeypatch.setattr("cinema_game_backend.main.init_db", lambda: None)
     monkeypatch.setattr("cinema_game_backend.main.seed_beta_users", lambda *_: None)
-    monkeypatch.setattr("cinema_game_backend.main.create_tmdb_client", lambda: object())
+    monkeypatch.setattr(
+        "cinema_game_backend.main.create_tmdb_source", lambda: (object(), object())
+    )
     monkeypatch.delenv("LLM_PROVIDER", raising=False)
     with pytest.raises(RuntimeError, match="LLM_PROVIDER"):
         with TestClient(app):
