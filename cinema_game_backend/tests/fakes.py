@@ -1,7 +1,9 @@
 """An in-memory data source, in the game's own records (ADR 0010 §5)."""
 
+import copy
+
 from cinema_game_backend.models.ids import EntityId
-from cinema_game_backend.sources.base import Movie, Person
+from cinema_game_backend.sources.base import Movie, Person, Puzzle
 
 
 class FakeLookup:
@@ -32,3 +34,15 @@ class FakeLookup:
     async def cast(self, movie_id: EntityId) -> list[Person]:
         self.cast_requests.append(movie_id)
         return list(self.casts.get(movie_id, []))
+
+
+class FakePuzzleMaker:
+    """Poses the puzzle it was given, and records the difficulties asked for."""
+
+    def __init__(self, puzzle: Puzzle) -> None:
+        self.puzzle = puzzle
+        self.difficulties: list[str] = []
+
+    async def make_puzzle(self, difficulty: str) -> Puzzle:
+        self.difficulties.append(difficulty)
+        return copy.deepcopy(self.puzzle)

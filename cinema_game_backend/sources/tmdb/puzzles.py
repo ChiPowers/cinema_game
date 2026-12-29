@@ -1,7 +1,10 @@
 """
-Puzzle Agent: generates a new cinema connections puzzle via random walk on TMDb data.
+The TMDb puzzle maker: a new cinema connections puzzle via random walk on TMDb data.
 Guarantees a valid solution by construction (the walk IS the solution).
 No LLM needed here — pure TMDb API calls.
+
+The walk, its thresholds and its movie filters are TMDb's: they read TMDb's
+popularity and movie fields. A graph-based puzzle maker replaces it (ADR 0010).
 """
 
 import asyncio
@@ -11,8 +14,44 @@ from art_graph.cinema_data_providers.filters import MovieFilter
 from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 from langsmith import traceable
 
-from ..config import DIFFICULTY_HOPS, MIN_ACTOR_POPULARITY, MOVIE_FILTERS
-from ..tmdb_ids import from_tmdb, to_tmdb
+from ...config import DIFFICULTY_HOPS
+from ...tmdb_ids import from_tmdb, to_tmdb
+from ..base import Puzzle
+
+# Minimum TMDb popularity score for actors selected in puzzles.
+# TMDb popularity is a daily trending score — even major stars typically score 5–20.
+MIN_ACTOR_POPULARITY = {
+    "easy": 8,
+    "medium": 4,
+    "hard": 1,
+}
+
+# Movie quality filters per difficulty. vote_count is the strongest signal for
+# whether a film is widely recognised (see docs/tmdb_fields.md in
+# tmdb-cinema-graph-experiment).
+MOVIE_FILTERS = {
+    "easy": MovieFilter(
+        allowed_languages={"en"},
+        min_vote_average=5.5,
+        min_vote_count=500,
+        min_popularity=5.0,
+        excluded_genre_ids={99, 10770},
+    ),
+    "medium": MovieFilter(
+        allowed_languages={"en"},
+        min_vote_average=4.0,
+        min_vote_count=100,
+        min_popularity=3.0,
+        excluded_genre_ids={99, 10770},
+    ),
+    "hard": MovieFilter(
+        allowed_languages={"en"},
+        min_vote_average=0.0,
+        min_vote_count=20,
+        min_popularity=0.0,
+        excluded_genre_ids={99, 10770},
+    ),
+}
 
 
 @traceable(run_type="tool", name="shortcut_check")
@@ -173,7 +212,7 @@ async def _random_walk(
 
 
 @traceable(run_type="chain", name="generate_puzzle")
-async def generate_puzzle(tmdb: TMDbClient, difficulty: str = "medium") -> dict:
+async def generate_puzzle(tmdb: TMDbClient, difficulty: str = "medium") -> Puzzle:
     """
     Generate a puzzle for the given difficulty tier.
     Returns: start_actor, end_actor, difficulty, min_moves, known_solution.
@@ -233,3 +272,13 @@ async def generate_puzzle(tmdb: TMDbClient, difficulty: str = "medium") -> dict:
         "min_moves": hops,
         "known_solution": path,
     }
+
+
+class TMDbPuzzleMaker:
+    """Poses puzzles by random walk over TMDb, through a (cached) TMDb client."""
+
+    def __init__(self, client: TMDbClient) -> None:
+        self.client = client
+
+    async def make_puzzle(self, difficulty: str) -> Puzzle:
+        return await generate_puzzle(self.client, difficulty)

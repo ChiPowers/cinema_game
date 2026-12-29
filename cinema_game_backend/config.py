@@ -5,7 +5,6 @@ from importlib.util import find_spec
 
 from art_graph.cinema_data_providers.cache.cached_client import CachedTMDbClient
 from art_graph.cinema_data_providers.cache.operations import purge_expired
-from art_graph.cinema_data_providers.filters import MovieFilter
 from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 from art_graph.cinema_data_providers.tmdb.config import TMDbConfig
 from reusable_llm_provider.config import (
@@ -255,37 +254,3 @@ DIFFICULTY_HOPS = {
 # pathological title can't trigger unbounded get_movie_cast calls (each a
 # live TMDb request when caching is disabled).
 MAX_MOVIE_SEARCH_CANDIDATES = 10
-
-# Minimum TMDb popularity score for actors selected in puzzles.
-# TMDb popularity is a daily trending score — even major stars typically score 5–20.
-MIN_ACTOR_POPULARITY = {
-    "easy": 8,
-    "medium": 4,
-    "hard": 1,
-}
-
-# Movie quality filters per difficulty. vote_count is the strongest signal for
-# whether a film is widely recognised (see docs/tmdb_fields.md in artist-graph).
-MOVIE_FILTERS = {
-    "easy": MovieFilter(
-        allowed_languages={"en"},
-        min_vote_average=5.5,
-        min_vote_count=500,
-        min_popularity=5.0,
-        excluded_genre_ids={99, 10770},
-    ),
-    "medium": MovieFilter(
-        allowed_languages={"en"},
-        min_vote_average=4.0,
-        min_vote_count=100,
-        min_popularity=3.0,
-        excluded_genre_ids={99, 10770},
-    ),
-    "hard": MovieFilter(
-        allowed_languages={"en"},
-        min_vote_average=0.0,
-        min_vote_count=20,
-        min_popularity=0.0,
-        excluded_genre_ids={99, 10770},
-    ),
-}

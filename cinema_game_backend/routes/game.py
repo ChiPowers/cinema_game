@@ -1,14 +1,12 @@
 import uuid
 
-from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from langsmith import get_current_run_tree, traceable
 
-from ..agents.puzzle_agent import generate_puzzle
 from ..agents.validation_agent import validate_move
 from ..database import load_game, save_game, update_game
-from ..dependencies import get_llm, get_lookup, get_tmdb, require_auth
+from ..dependencies import get_llm, get_lookup, get_puzzle_maker, require_auth
 from ..models.game import (
     Actor,
     GameState,
@@ -19,7 +17,7 @@ from ..models.game import (
     UndoResponse,
 )
 from ..models.ids import EntityId
-from ..sources.base import Lookup
+from ..sources.base import Lookup, PuzzleMaker
 
 router = APIRouter(prefix="/game", tags=["game"])
 
@@ -64,7 +62,7 @@ def _reached_end(
 @traceable(run_type="chain", name="new_game")
 async def new_game(
     difficulty: str = "medium",
-    tmdb: TMDbClient = Depends(get_tmdb),
+    puzzle_maker: PuzzleMaker = Depends(get_puzzle_maker),
     _user: dict = Depends(require_auth),
 ):
     if difficulty not in ("easy", "medium", "hard"):
@@ -72,7 +70,7 @@ async def new_game(
             status_code=400, detail="difficulty must be easy, medium, or hard"
         )
 
-    puzzle = await generate_puzzle(tmdb, difficulty)
+    puzzle = await puzzle_maker.make_puzzle(difficulty)
 
     game_id = str(uuid.uuid4())
     rt = get_current_run_tree()
