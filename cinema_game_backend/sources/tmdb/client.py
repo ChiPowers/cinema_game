@@ -9,12 +9,12 @@ import logging
 import os
 from datetime import timedelta
 
-from art_graph.cinema_data_providers.cache.cached_client import CachedTMDbClient
-from art_graph.cinema_data_providers.cache.operations import purge_expired
-from art_graph.cinema_data_providers.tmdb.client import TMDbClient
-from art_graph.cinema_data_providers.tmdb.config import TMDbConfig
 from sqlalchemy import URL, Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
+from tmdb_cinema_graph.cache.cached_client import CachedTMDbClient
+from tmdb_cinema_graph.cache.operations import purge_expired
+from tmdb_cinema_graph.tmdb.client import TMDbClient
+from tmdb_cinema_graph.tmdb.config import TMDbConfig
 
 # Importing config loads the game's environment before the settings below are
 # read.
@@ -51,8 +51,8 @@ def _cached_tmdb_client(config: TMDbConfig, engine: Engine) -> CachedTMDbClient:
     """Build the cached client, then delete expired data from the cache.
 
     CachedTMDbClient's constructor creates the cache tables, and drops and
-    recreates them if an older art-graph wrote them. Neither is race-safe on
-    Postgres: instances starting together during a rollout fail with
+    recreates them if an older version of the cache wrote them. Neither is
+    race-safe on Postgres: instances starting together during a rollout fail with
     DuplicateTable / a pg_type unique violation, or drop tables another has
     just created. So on Postgres, construction holds a transaction-scoped
     advisory lock (released at commit, or when the instance dies), as

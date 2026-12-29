@@ -4,11 +4,11 @@ from datetime import date
 from unittest.mock import AsyncMock
 
 import pytest
-from art_graph.cinema_data_providers.tmdb_models import (
+from tmdb_cinema_graph.tmdb_models import (
     CastMember,
 )
-from art_graph.cinema_data_providers.tmdb_models import Movie as TMDbMovie
-from art_graph.cinema_data_providers.tmdb_models import Person as TMDbPerson
+from tmdb_cinema_graph.tmdb_models import Movie as TMDbMovie
+from tmdb_cinema_graph.tmdb_models import Person as TMDbPerson
 
 from cinema_game_backend.sources.base import Lookup, Movie, Person
 from cinema_game_backend.sources.tmdb.lookup import TMDbLookup

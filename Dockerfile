@@ -12,7 +12,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# git is required for poetry to install the art-graph and
+# git is required for poetry to install the tmdb-cinema-graph and
 # reusable-llm-provider dependencies, which are pinned to GitHub tags
 # rather than published to PyPI.
 RUN apt-get update \

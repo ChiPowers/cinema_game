@@ -2,7 +2,7 @@ from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from art_graph.cinema_data_providers.tmdb_models import (
+from tmdb_cinema_graph.tmdb_models import (
     CastMember,
     MovieCreditRole,
     Person,
