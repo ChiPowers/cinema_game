@@ -3,10 +3,15 @@ from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 from fastapi import Header, HTTPException, Request
 
 from .config import NEXTAUTH_SECRET, create_llm_provider
+from .sources.base import Lookup
 
 
 def get_tmdb(request: Request) -> TMDbClient:
     return request.app.state.tmdb
+
+
+def get_lookup(request: Request) -> Lookup:
+    return request.app.state.lookup
 
 
 def get_llm(request: Request):

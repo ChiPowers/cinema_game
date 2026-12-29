@@ -1,13 +1,20 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from art_graph.cinema_data_providers.tmdb_models import Person
 from fastapi.testclient import TestClient
 
-from cinema_game_backend.dependencies import get_llm, get_tmdb, require_auth
+from cinema_game_backend.dependencies import (
+    get_llm,
+    get_lookup,
+    get_tmdb,
+    require_auth,
+)
 from cinema_game_backend.main import app
 from cinema_game_backend.models.game import ValidationResult
 from cinema_game_backend.routes.game import _reached_end, _resolve_actor
+from cinema_game_backend.sources.base import Person
+
+from .fakes import FakeLookup
 
 # --- Pure logic: _reached_end ---
 
@@ -81,22 +88,29 @@ class TestReachedEnd:
 
 class TestResolveActor:
     async def test_found_returns_string_id(self):
-        tmdb = AsyncMock()
-        tmdb.search_person = AsyncMock(return_value=Person(name="Brad Pitt", id=287))
-        actor = await _resolve_actor(tmdb, "brad pitt")
+        lookup = FakeLookup(names={"brad pitt": [Person(id="287", name="Brad Pitt")]})
+        actor = await _resolve_actor(lookup, "brad pitt")
         assert actor["id"] == "287"
         assert actor["name"] == "Brad Pitt"
 
+    async def test_found_takes_the_best_match(self):
+        lookup = FakeLookup(
+            names={
+                "chris evans": [
+                    Person(id="16828", name="Chris Evans"),
+                    Person(id="1", name="Chris Evans"),
+                ]
+            }
+        )
+        actor = await _resolve_actor(lookup, "chris evans")
+        assert actor["id"] == "16828"
+
     async def test_not_found_has_no_id(self):
-        tmdb = AsyncMock()
-        tmdb.search_person = AsyncMock(return_value=None)
-        actor = await _resolve_actor(tmdb, "Nobody")
+        actor = await _resolve_actor(FakeLookup(), "Nobody")
         assert actor == {"name": "Nobody", "id": None, "profile_url": None}
 
     async def test_not_found_uses_fallback(self):
-        tmdb = AsyncMock()
-        tmdb.search_person = AsyncMock(return_value=None)
-        actor = await _resolve_actor(tmdb, "Nobody", fallback_id="287")
+        actor = await _resolve_actor(FakeLookup(), "Nobody", fallback_id="287")
         assert actor["id"] == "287"
 
 
@@ -129,6 +143,14 @@ def mock_tmdb():
     app.dependency_overrides.pop(get_tmdb, None)
 
 
+@pytest.fixture
+def lookup():
+    fake = FakeLookup()
+    app.dependency_overrides[get_lookup] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_lookup, None)
+
+
 @pytest.fixture(autouse=True)
 def no_llm():
     """Route tests run without an LLM provider (fuzzy matching only)."""
@@ -149,7 +171,7 @@ def bypass_auth():
 
 
 @pytest.fixture
-def client(mock_tmdb):
+def client(mock_tmdb, lookup):
     return TestClient(app)
 
 
@@ -460,11 +482,9 @@ class TestUndoMove:
 
         return game_id
 
-    def test_undo_removes_last_move(self, client, mock_tmdb):
+    def test_undo_removes_last_move(self, client, mock_tmdb, lookup):
         game_id = self._create_game_with_move(client, mock_tmdb)
-        mock_tmdb.search_person = AsyncMock(
-            return_value=Person(name="Brad Pitt", id=287)
-        )
+        lookup.names["Brad Pitt"] = [Person(id="287", name="Brad Pitt")]
 
         res = client.delete(f"/game/{game_id}/move")
 
@@ -472,6 +492,7 @@ class TestUndoMove:
         data = res.json()
         assert data["moves"] == []
         assert data["current_actor"]["name"] == "Brad Pitt"
+        assert data["current_actor"]["id"] == "287"
         assert data["game_status"] == "in_progress"
 
     def test_undo_no_moves_returns_400(self, client):

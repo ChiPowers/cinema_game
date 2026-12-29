@@ -15,6 +15,7 @@ from .config import (
 from .database import init_db, seed_beta_users
 from .routes.auth import router as auth_router
 from .routes.game import router as game_router
+from .sources.tmdb.lookup import TMDbLookup
 
 
 @asynccontextmanager
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI):
     init_db()
     seed_beta_users(BETA_SEED_EMAILS)
     app.state.tmdb = create_tmdb_client()
+    app.state.lookup = TMDbLookup(app.state.tmdb)
     # Raises if LLM_PROVIDER is unset, unknown, its credentials are missing,
     # or its backend is not installed. A container that cannot resolve
     # nicknames must not start. The provider itself is built on first use --

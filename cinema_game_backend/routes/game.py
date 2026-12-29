@@ -8,7 +8,7 @@ from langsmith import get_current_run_tree, traceable
 from ..agents.puzzle_agent import generate_puzzle
 from ..agents.validation_agent import validate_move
 from ..database import load_game, save_game, update_game
-from ..dependencies import get_llm, get_tmdb, require_auth
+from ..dependencies import get_llm, get_lookup, get_tmdb, require_auth
 from ..models.game import (
     Actor,
     GameState,
@@ -19,23 +19,25 @@ from ..models.game import (
     UndoResponse,
 )
 from ..models.ids import EntityId
-from ..tmdb_ids import from_tmdb
+from ..sources.base import Lookup
 
 router = APIRouter(prefix="/game", tags=["game"])
 
 
 async def _resolve_actor(
-    tmdb: TMDbClient, name: str, fallback_id: EntityId | None = None
+    lookup: Lookup, name: str, fallback_id: EntityId | None = None
 ) -> dict:
     """Look up an actor by name and return their ID and canonical name.
 
-    The ID is ``fallback_id``, or None, when the search finds nobody.
+    Takes the source's best match. The ID is ``fallback_id``, or None, when
+    the source finds nobody.
     """
-    person = await tmdb.search_person(name)
-    if person:
+    persons = await lookup.persons_named(name)
+    if persons:
+        person = persons[0]
         return {
             "name": person.name,
-            "id": from_tmdb(person.id),
+            "id": person.id,
             "profile_url": person.profile_url,
         }
     return {"name": name, "id": fallback_id, "profile_url": None}
@@ -104,7 +106,7 @@ async def new_game(
 async def make_move(
     game_id: str,
     body: MoveRequest,
-    tmdb: TMDbClient = Depends(get_tmdb),
+    lookup: Lookup = Depends(get_lookup),
     llm=Depends(get_llm),
     _user: dict = Depends(require_auth),
 ):
@@ -128,7 +130,7 @@ async def make_move(
         )
 
     result = await validate_move(
-        tmdb,
+        lookup,
         from_actor,
         body.movie,
         body.next_actor,
@@ -156,7 +158,7 @@ async def make_move(
             strikes=strikes,
         )
 
-    # The next actor's TMDb ID and canonical name come straight from the cast
+    # The next actor's ID and canonical name come straight from the cast
     # member validate_move matched against — no separate name search needed,
     # and no risk of that search resolving to a different person.
     new_actor = {
@@ -165,7 +167,7 @@ async def make_move(
         "profile_url": result.to_actor_profile_url,
     }
 
-    # Record the move with the canonical TMDb title
+    # Record the move with the source's canonical title
     move = Move(
         from_actor=from_actor,
         movie=result.movie_title or body.movie,
@@ -207,7 +209,7 @@ async def make_move(
 @traceable(run_type="chain", name="undo_move")
 async def undo_move(
     game_id: str,
-    tmdb: TMDbClient = Depends(get_tmdb),
+    lookup: Lookup = Depends(get_lookup),
     _user: dict = Depends(require_auth),
 ):
     game = await run_in_threadpool(load_game, game_id)
@@ -220,7 +222,7 @@ async def undo_move(
 
     last_move = game["moves"].pop()
     restored_actor = await _resolve_actor(
-        tmdb,
+        lookup,
         last_move["from_actor"],
         fallback_id=game["start_actor"]["id"] if not game["moves"] else None,
     )
