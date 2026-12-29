@@ -8,7 +8,10 @@ from art_graph.cinema_data_providers.tmdb_models import (
     Person,
 )
 
-from cinema_game_backend.agents.puzzle_agent import (
+from cinema_game_backend.sources.base import PuzzleMaker
+from cinema_game_backend.sources.tmdb.puzzles import (
+    MIN_ACTOR_POPULARITY,
+    TMDbPuzzleMaker,
     _has_short_path,
     _pick_popular_actor,
     _random_walk,
@@ -116,7 +119,7 @@ class TestPickPopularActor:
             make_person(id=2, name="Unknown", popularity=1.0),
         ]
         tmdb = make_tmdb(get_popular_people=people)
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.randint.return_value = 1
             mock_random.choice.side_effect = lambda x: x[0]
             result = await _pick_popular_actor(tmdb, min_popularity=10.0)
@@ -127,7 +130,7 @@ class TestPickPopularActor:
     async def test_falls_back_to_all_when_none_eligible(self):
         people = [make_person(id=1, name="Low", popularity=1.0)]
         tmdb = make_tmdb(get_popular_people=people)
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.randint.return_value = 1
             mock_random.choice.side_effect = lambda x: x[0]
             result = await _pick_popular_actor(tmdb, min_popularity=50.0)
@@ -153,7 +156,7 @@ class TestRandomWalk:
                 id=2, name="End", popularity=10.0
             ),
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.choice.side_effect = lambda x: x[0]
             path = await _random_walk(tmdb, start, hops=1, min_popularity=5.0)
 
@@ -180,7 +183,7 @@ class TestRandomWalk:
             get_person_movies=lambda pid, limit=20: [movie],
             get_movie_cast=lambda mid: [make_cast(id=1, name="Start")],
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.choice.side_effect = lambda x: x[0]
             path = await _random_walk(tmdb, start, hops=1, min_popularity=5.0)
 
@@ -205,7 +208,7 @@ class TestRandomWalk:
             get_movie_cast=lambda mid: {100: [cast1], 101: [cast2]}[mid],
             get_person_details=lambda pid: make_person(id=3, popularity=10.0),
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.choice.side_effect = lambda x: x[0]
             path = await _random_walk(
                 tmdb, start, hops=2, min_popularity=5.0, no_repeat_movies=True
@@ -229,7 +232,7 @@ class TestRandomWalk:
                 3: make_person(id=3, name="Unpopular", popularity=1.0),
             }[pid],
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.choice.side_effect = lambda x: x[0]
             path = await _random_walk(tmdb, start, hops=1, min_popularity=10.0)
 
@@ -267,7 +270,7 @@ class TestRandomWalk:
             get_movie_cast=lambda mid: [end_cast],
             get_person_details=lambda pid: make_person(id=2, popularity=10.0),
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.choice.side_effect = lambda x: x[0]
             path = await _random_walk(tmdb, start, hops=1, min_popularity=5.0)
 
@@ -303,11 +306,11 @@ class TestGeneratePuzzle:
                 id=3, name="End Actor", popularity=10.0
             ),
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.randint.return_value = 2
             mock_random.choice.side_effect = lambda x: x[0]
             with patch(
-                "cinema_game_backend.agents.puzzle_agent._has_short_path",
+                "cinema_game_backend.sources.tmdb.puzzles._has_short_path",
                 new_callable=AsyncMock,
                 return_value=False,
             ) as short_path:
@@ -356,11 +359,11 @@ class TestGeneratePuzzle:
             get_movie_cast=lambda mid: {100: [mid_cast], 101: [end_cast]}[mid],
             get_person_details=lambda pid: make_person(id=3, popularity=10.0),
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.randint.return_value = 2
             mock_random.choice.side_effect = lambda x: x[0]
             with patch(
-                "cinema_game_backend.agents.puzzle_agent._has_short_path",
+                "cinema_game_backend.sources.tmdb.puzzles._has_short_path",
                 new_callable=AsyncMock,
                 side_effect=mock_short_path,
             ):
@@ -375,7 +378,7 @@ class TestGeneratePuzzle:
             get_popular_people=[start],
             get_person_movies=lambda pid, limit=20: [],
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.randint.return_value = 3
             mock_random.choice.side_effect = lambda x: x[0]
 
@@ -402,11 +405,11 @@ class TestGeneratePuzzle:
             get_movie_cast=lambda mid: {100: [mid_cast], 101: [end_cast]}[mid],
             get_person_details=lambda pid: make_person(id=3, popularity=10.0),
         )
-        with patch("cinema_game_backend.agents.puzzle_agent.random") as mock_random:
+        with patch("cinema_game_backend.sources.tmdb.puzzles.random") as mock_random:
             mock_random.randint.return_value = 2
             mock_random.choice.side_effect = lambda x: x[0]
             with patch(
-                "cinema_game_backend.agents.puzzle_agent._has_short_path",
+                "cinema_game_backend.sources.tmdb.puzzles._has_short_path",
                 new_callable=AsyncMock,
                 return_value=False,
             ):
@@ -414,3 +417,37 @@ class TestGeneratePuzzle:
 
         movie_ids = [s["id"] for s in result["known_solution"] if s["type"] == "movie"]
         assert len(movie_ids) == len(set(movie_ids))
+
+
+class TestMinActorPopularity:
+    def test_all_levels_present(self):
+        assert set(MIN_ACTOR_POPULARITY.keys()) == {"easy", "medium", "hard"}
+
+    def test_values_are_positive(self):
+        for level, pop in MIN_ACTOR_POPULARITY.items():
+            assert pop > 0, f"{level} popularity is not positive"
+
+    def test_easy_has_highest_floor(self):
+        assert MIN_ACTOR_POPULARITY["easy"] > MIN_ACTOR_POPULARITY["medium"]
+        assert MIN_ACTOR_POPULARITY["medium"] > MIN_ACTOR_POPULARITY["hard"]
+
+
+# --- TMDbPuzzleMaker ---
+
+
+class TestTMDbPuzzleMaker:
+    def test_is_a_puzzle_maker(self):
+        assert isinstance(TMDbPuzzleMaker(make_tmdb()), PuzzleMaker)
+
+    async def test_makes_the_puzzle_generate_puzzle_makes(self):
+        client = make_tmdb()
+        puzzle = {"difficulty": "hard"}
+        with patch(
+            "cinema_game_backend.sources.tmdb.puzzles.generate_puzzle",
+            new_callable=AsyncMock,
+            return_value=puzzle,
+        ) as generate:
+            made = await TMDbPuzzleMaker(client).make_puzzle("hard")
+
+        generate.assert_awaited_once_with(client, "hard")
+        assert made is puzzle

@@ -1,12 +1,11 @@
 """Where the game's string IDs meet the TMDb client's integer IDs.
 
-The game stores and compares IDs as strings (ADR 0008). The TMDb client from
-art-graph 0.5 still takes and returns integers, so every crossing goes through
-these two functions and nowhere else. They go away when the game injects a
-provider with string IDs (GEN-431).
+The game stores and compares IDs as strings (ADR 0008). The TMDb client takes
+and returns integers, so every crossing goes through these two functions, and
+only the TMDb package calls them (ADR 0010).
 """
 
-from .models.ids import EntityId
+from ...models.ids import EntityId
 
 
 def to_tmdb(entity_id: EntityId | None) -> int | None:

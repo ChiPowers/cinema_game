@@ -1,13 +1,20 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
-from art_graph.cinema_data_providers.tmdb_models import Person
 from fastapi.testclient import TestClient
 
-from cinema_game_backend.dependencies import get_llm, get_tmdb, require_auth
+from cinema_game_backend.dependencies import (
+    get_llm,
+    get_lookup,
+    get_puzzle_maker,
+    require_auth,
+)
 from cinema_game_backend.main import app
 from cinema_game_backend.models.game import ValidationResult
 from cinema_game_backend.routes.game import _reached_end, _resolve_actor
+from cinema_game_backend.sources.base import Person
+
+from .fakes import FakeLookup, FakePuzzleMaker
 
 # --- Pure logic: _reached_end ---
 
@@ -81,22 +88,29 @@ class TestReachedEnd:
 
 class TestResolveActor:
     async def test_found_returns_string_id(self):
-        tmdb = AsyncMock()
-        tmdb.search_person = AsyncMock(return_value=Person(name="Brad Pitt", id=287))
-        actor = await _resolve_actor(tmdb, "brad pitt")
+        lookup = FakeLookup(names={"brad pitt": [Person(id="287", name="Brad Pitt")]})
+        actor = await _resolve_actor(lookup, "brad pitt")
         assert actor["id"] == "287"
         assert actor["name"] == "Brad Pitt"
 
+    async def test_found_takes_the_best_match(self):
+        lookup = FakeLookup(
+            names={
+                "chris evans": [
+                    Person(id="16828", name="Chris Evans"),
+                    Person(id="1", name="Chris Evans"),
+                ]
+            }
+        )
+        actor = await _resolve_actor(lookup, "chris evans")
+        assert actor["id"] == "16828"
+
     async def test_not_found_has_no_id(self):
-        tmdb = AsyncMock()
-        tmdb.search_person = AsyncMock(return_value=None)
-        actor = await _resolve_actor(tmdb, "Nobody")
+        actor = await _resolve_actor(FakeLookup(), "Nobody")
         assert actor == {"name": "Nobody", "id": None, "profile_url": None}
 
     async def test_not_found_uses_fallback(self):
-        tmdb = AsyncMock()
-        tmdb.search_person = AsyncMock(return_value=None)
-        actor = await _resolve_actor(tmdb, "Nobody", fallback_id="287")
+        actor = await _resolve_actor(FakeLookup(), "Nobody", fallback_id="287")
         assert actor["id"] == "287"
 
 
@@ -122,11 +136,19 @@ def _mock_puzzle():
 
 
 @pytest.fixture
-def mock_tmdb():
-    mock = MagicMock()
-    app.dependency_overrides[get_tmdb] = lambda: mock
-    yield mock
-    app.dependency_overrides.pop(get_tmdb, None)
+def puzzle_maker():
+    fake = FakePuzzleMaker(_mock_puzzle())
+    app.dependency_overrides[get_puzzle_maker] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_puzzle_maker, None)
+
+
+@pytest.fixture
+def lookup():
+    fake = FakeLookup()
+    app.dependency_overrides[get_lookup] = lambda: fake
+    yield fake
+    app.dependency_overrides.pop(get_lookup, None)
 
 
 @pytest.fixture(autouse=True)
@@ -149,18 +171,13 @@ def bypass_auth():
 
 
 @pytest.fixture
-def client(mock_tmdb):
+def client(puzzle_maker, lookup):
     return TestClient(app)
 
 
 class TestNewGame:
     def test_creates_game(self, client):
-        with patch(
-            "cinema_game_backend.routes.game.generate_puzzle",
-            new_callable=AsyncMock,
-            return_value=_mock_puzzle(),
-        ):
-            res = client.post("/game/new?difficulty=medium")
+        res = client.post("/game/new?difficulty=medium")
 
         assert res.status_code == 200
         data = res.json()
@@ -174,26 +191,22 @@ class TestNewGame:
         res = client.post("/game/new?difficulty=impossible")
         assert res.status_code == 400
 
-    def test_default_difficulty(self, client):
-        with patch(
-            "cinema_game_backend.routes.game.generate_puzzle",
-            new_callable=AsyncMock,
-            return_value=_mock_puzzle(),
-        ):
-            res = client.post("/game/new")
+    def test_default_difficulty(self, client, puzzle_maker):
+        res = client.post("/game/new")
 
         assert res.status_code == 200
         assert res.json()["difficulty"] == "medium"
+        assert puzzle_maker.difficulties == ["medium"]
+
+    def test_asks_the_puzzle_maker_for_the_difficulty(self, client, puzzle_maker):
+        client.post("/game/new?difficulty=hard")
+
+        assert puzzle_maker.difficulties == ["hard"]
 
 
 class TestGetGame:
     def test_get_existing_game(self, client):
-        with patch(
-            "cinema_game_backend.routes.game.generate_puzzle",
-            new_callable=AsyncMock,
-            return_value=_mock_puzzle(),
-        ):
-            create_res = client.post("/game/new?difficulty=medium")
+        create_res = client.post("/game/new?difficulty=medium")
         game_id = create_res.json()["game_id"]
 
         res = client.get(f"/game/{game_id}")
@@ -211,15 +224,10 @@ class TestGetGame:
 
 class TestMakeMove:
     def _create_game(self, client):
-        with patch(
-            "cinema_game_backend.routes.game.generate_puzzle",
-            new_callable=AsyncMock,
-            return_value=_mock_puzzle(),
-        ):
-            res = client.post("/game/new?difficulty=medium")
+        res = client.post("/game/new?difficulty=medium")
         return res.json()["game_id"]
 
-    def test_valid_move(self, client, mock_tmdb):
+    def test_valid_move(self, client, puzzle_maker):
         game_id = self._create_game(client)
 
         mock_validation = ValidationResult(
@@ -278,7 +286,7 @@ class TestMakeMove:
         assert data["game_status"] == "in_progress"
         assert data["current_actor"]["name"] == "Brad Pitt"  # unchanged
 
-    def test_winning_move(self, client, mock_tmdb):
+    def test_winning_move(self, client, puzzle_maker):
         game_id = self._create_game(client)
 
         mock_validation = ValidationResult(
@@ -315,7 +323,7 @@ class TestMakeMove:
         )
         assert res.status_code == 404
 
-    def test_move_on_finished_game(self, client, mock_tmdb):
+    def test_move_on_finished_game(self, client, puzzle_maker):
         game_id = self._create_game(client)
 
         # Win the game first
@@ -417,23 +425,19 @@ class TestMakeMove:
 
 
 class TestUndoMove:
-    def _create_game_with_move(self, client, mock_tmdb):
-        with patch(
-            "cinema_game_backend.routes.game.generate_puzzle",
-            new_callable=AsyncMock,
-            return_value={
-                "start_actor": {"name": "Brad Pitt", "id": 287, "profile_url": None},
-                "end_actor": {"name": "Colin Firth", "id": 1891, "profile_url": None},
-                "difficulty": "medium",
-                "min_moves": 3,
-                "known_solution": [
-                    {"type": "actor", "name": "Brad Pitt", "id": 287},
-                    {"type": "movie", "title": "12 Years a Slave", "id": 76203},
-                    {"type": "actor", "name": "Michael Fassbender", "id": 17288},
-                ],
-            },
-        ):
-            res = client.post("/game/new?difficulty=medium")
+    def _create_game_with_move(self, client, puzzle_maker):
+        puzzle_maker.puzzle = {
+            "start_actor": {"name": "Brad Pitt", "id": 287, "profile_url": None},
+            "end_actor": {"name": "Colin Firth", "id": 1891, "profile_url": None},
+            "difficulty": "medium",
+            "min_moves": 3,
+            "known_solution": [
+                {"type": "actor", "name": "Brad Pitt", "id": 287},
+                {"type": "movie", "title": "12 Years a Slave", "id": 76203},
+                {"type": "actor", "name": "Michael Fassbender", "id": 17288},
+            ],
+        }
+        res = client.post("/game/new?difficulty=medium")
         game_id = res.json()["game_id"]
 
         mock_validation = ValidationResult(
@@ -460,11 +464,9 @@ class TestUndoMove:
 
         return game_id
 
-    def test_undo_removes_last_move(self, client, mock_tmdb):
-        game_id = self._create_game_with_move(client, mock_tmdb)
-        mock_tmdb.search_person = AsyncMock(
-            return_value=Person(name="Brad Pitt", id=287)
-        )
+    def test_undo_removes_last_move(self, client, puzzle_maker, lookup):
+        game_id = self._create_game_with_move(client, puzzle_maker)
+        lookup.names["Brad Pitt"] = [Person(id="287", name="Brad Pitt")]
 
         res = client.delete(f"/game/{game_id}/move")
 
@@ -472,21 +474,18 @@ class TestUndoMove:
         data = res.json()
         assert data["moves"] == []
         assert data["current_actor"]["name"] == "Brad Pitt"
+        assert data["current_actor"]["id"] == "287"
         assert data["game_status"] == "in_progress"
 
-    def test_undo_no_moves_returns_400(self, client):
-        with patch(
-            "cinema_game_backend.routes.game.generate_puzzle",
-            new_callable=AsyncMock,
-            return_value={
-                "start_actor": {"name": "Brad Pitt", "id": 287, "profile_url": None},
-                "end_actor": {"name": "Colin Firth", "id": 1891, "profile_url": None},
-                "difficulty": "medium",
-                "min_moves": 3,
-                "known_solution": [{"type": "actor", "name": "Brad Pitt", "id": 287}],
-            },
-        ):
-            res = client.post("/game/new?difficulty=medium")
+    def test_undo_no_moves_returns_400(self, client, puzzle_maker):
+        puzzle_maker.puzzle = {
+            "start_actor": {"name": "Brad Pitt", "id": 287, "profile_url": None},
+            "end_actor": {"name": "Colin Firth", "id": 1891, "profile_url": None},
+            "difficulty": "medium",
+            "min_moves": 3,
+            "known_solution": [{"type": "actor", "name": "Brad Pitt", "id": 287}],
+        }
+        res = client.post("/game/new?difficulty=medium")
         game_id = res.json()["game_id"]
 
         res = client.delete(f"/game/{game_id}/move")

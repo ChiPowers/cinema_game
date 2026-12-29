@@ -1,4 +1,4 @@
-"""Fuzzy name matching for player-typed actor names against TMDb cast lists."""
+"""Fuzzy name matching for player-typed actor names against a movie's cast."""
 
 from dataclasses import dataclass
 

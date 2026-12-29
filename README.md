@@ -388,10 +388,11 @@ print(game.model_dump_json(indent=2))
 Replay a recorded game through `validate_move` and compare actual vs expected outcomes:
 
 ```python
-from cinema_game_backend.config import create_tmdb_client
 from cinema_game_backend.experiments.replay import replay_game
+from cinema_game_backend.sources.tmdb.client import create_tmdb_source
 
-results = await replay_game(create_tmdb_client(), game)
+lookup, _ = create_tmdb_source()
+results = await replay_game(lookup, game)
 
 for r in results:
     status = "PASS" if r.passed else "FAIL"
@@ -408,7 +409,7 @@ poetry install --with notebook
 
 ## Architecture
 
-The backend uses **FastAPI dependency injection** to provide the TMDb client and the LLM provider. At startup, `create_tmdb_client()` reads the cache configuration and produces either a `CachedTMDbClient` (backed by SQLAlchemy) or a plain `TMDbClient`; `validate_llm_config()` also runs at startup and fails fast if `LLM_PROVIDER` is unset, unrecognized, missing required credentials, or its extra isn't installed. The LLM provider itself is constructed by `create_llm_provider()` (via reusable-llm-provider) lazily, the first time a route actually needs it, since importing a vendor SDK is too slow for the cold-start path — see [LLM provider](#llm-provider) above. Both clients are stored on `app.state` and injected into route handlers via `Depends()`.
+The backend uses **FastAPI dependency injection** to provide the data source and the LLM provider. The game reaches its data source only through the `Lookup` and `PuzzleMaker` protocols in `sources/base.py`; `sources/tmdb/` implements both. At startup, `create_tmdb_source()` reads the cache configuration and builds the lookup and the puzzle maker over one shared client, either a `CachedTMDbClient` (backed by SQLAlchemy) or a plain `TMDbClient`; `validate_llm_config()` also runs at startup and fails fast if `LLM_PROVIDER` is unset, unrecognized, missing required credentials, or its extra isn't installed. The LLM provider itself is constructed by `create_llm_provider()` (via reusable-llm-provider) lazily, the first time a route actually needs it, since importing a vendor SDK is too slow for the cold-start path — see [LLM provider](#llm-provider) above. The lookup, the puzzle maker and the LLM provider are injected into route handlers via `Depends()`.
 
 **Move validation** works in three stages:
 1. **TMDb lookup** — search for movies matching the title (TMDb may return multiple candidates for an ambiguous title, e.g. "Batman"). Check the top-ranked candidate's cast first; if a title is ambiguous and the top-ranked film doesn't have both actors, walk the remaining candidates in TMDb's own order until one does.
@@ -417,7 +418,7 @@ The backend uses **FastAPI dependency injection** to provide the TMDb client and
 
 The chain is anchored by TMDb person id, not name. `from_actor` must match the actor established by the puzzle's start actor or the previous move by TMDb id — a cast member who merely shares that name is rejected, even if the name matches exactly. `to_actor`'s id (and profile image) are read directly off the matched cast member and become the anchor for the next move; no separate actor search is performed.
 
-The TMDb cache layer lives in the [art-graph](https://github.com/ChiPowers/artist-graph) library. It caches people, movies, and credits in three tables. The caller (this app) owns the database engine and configuration — art-graph has no opinion about which database backend is used. Cached data expires after 90 days (`TMDB_CACHE_MAX_AGE` in `config.py`), because TMDb's API terms forbid caching its data for longer than six months: older data is fetched again, and deleted from the cache when the backend starts.
+The TMDb cache layer lives in the [art-graph](https://github.com/ChiPowers/artist-graph) library. It caches people, movies, and credits in three tables. The caller (this app) owns the database engine and configuration — art-graph has no opinion about which database backend is used. Cached data expires after 90 days (`TMDB_CACHE_MAX_AGE` in `sources/tmdb/client.py`), because TMDb's API terms forbid caching its data for longer than six months: older data is fetched again, and deleted from the cache when the backend starts.
 
 The backend deletes expired rows only at startup, and a failed deletion is logged without stopping it. Expired rows are never served, but they stay stored until the next successful deletion, so a backend running longer than about 90 days without a restart could keep TMDb data past the six-month limit. The app deliberately does not schedule deletions itself: a deletion scans the cache's tables, which can strain a large database, and a mistaken one could damage it. Whether, when and how to delete expired rows between restarts is for whoever operates the database to decide, under a responsible person's supervision.
 

@@ -2,11 +2,10 @@
 
 from dataclasses import dataclass
 
-from art_graph.cinema_data_providers.tmdb.client import TMDbClient
-
 from ..agents.validation_agent import validate_move
 from ..models.experiment import ExpectedSuccess, RecordedGame, RecordedMove
 from ..models.ids import EntityId
+from ..sources.base import Lookup
 
 
 @dataclass
@@ -21,7 +20,7 @@ class MoveResult:
 
 
 async def replay_move(
-    tmdb: TMDbClient,
+    lookup: Lookup,
     from_actor: str,
     move: RecordedMove,
     from_actor_id: EntityId | None,
@@ -29,7 +28,7 @@ async def replay_move(
 ) -> MoveResult:
     """Replay a single move and compare against the expected outcome."""
     result = await validate_move(
-        tmdb, from_actor, move.movie, move.actor, from_actor_id=from_actor_id, llm=llm
+        lookup, from_actor, move.movie, move.actor, from_actor_id=from_actor_id, llm=llm
     )
 
     expected_valid = move.expected.valid
@@ -68,7 +67,7 @@ async def replay_move(
 
 
 async def replay_game(
-    tmdb: TMDbClient,
+    lookup: Lookup,
     game: RecordedGame,
     llm=None,
 ) -> list[MoveResult]:
@@ -83,7 +82,7 @@ async def replay_game(
 
     for move in game.moves:
         result = await replay_move(
-            tmdb, current_actor, move, from_actor_id=current_actor_id, llm=llm
+            lookup, current_actor, move, from_actor_id=current_actor_id, llm=llm
         )
         results.append(result)
 

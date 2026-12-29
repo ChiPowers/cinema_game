@@ -4,13 +4,17 @@ These tests need no credentials and call no external service, so the parent
 conftest's LLM rate-limit throttle is switched off here.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
-
 import pytest
 
 from cinema_game_backend import database
-from cinema_game_backend.dependencies import get_llm, get_tmdb, require_auth
+from cinema_game_backend.dependencies import (
+    get_llm,
+    get_lookup,
+    get_puzzle_maker,
+    require_auth,
+)
 from cinema_game_backend.main import app
+from cinema_game_backend.tests.fakes import FakeLookup, FakePuzzleMaker
 
 
 @pytest.fixture(autouse=True)
@@ -34,8 +38,8 @@ def app_database(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def app_overrides():
-    """No TMDb, no LLM, and a fixed signed-in user."""
-    app.dependency_overrides[get_tmdb] = lambda: MagicMock()
+    """No data source, no LLM, and a fixed signed-in user."""
+    app.dependency_overrides[get_lookup] = lambda: FakeLookup()
     app.dependency_overrides[get_llm] = lambda: None
     app.dependency_overrides[require_auth] = lambda: {
         "sub": "test-user",
@@ -57,11 +61,7 @@ def game_id():
         "min_moves": 1,
         "known_solution": [],
     }
-    with patch(
-        "cinema_game_backend.routes.game.generate_puzzle",
-        new_callable=AsyncMock,
-        return_value=puzzle,
-    ):
-        res = TestClient(app).post("/game/new?difficulty=easy")
+    app.dependency_overrides[get_puzzle_maker] = lambda: FakePuzzleMaker(puzzle)
+    res = TestClient(app).post("/game/new?difficulty=easy")
     assert res.status_code == 200, res.text
     return res.json()["game_id"]
