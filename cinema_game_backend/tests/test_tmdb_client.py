@@ -133,22 +133,22 @@ class TestCreateTmdbClient:
     def test_startup_purges_expired_rows(self, monkeypatch, tmp_path):
         from datetime import timedelta
 
-        from art_graph.cinema_data_providers.cache.operations import (
+        from sqlalchemy import create_engine, func, select, update
+        from sqlalchemy.orm import Session
+        from tmdb_cinema_graph.cache.operations import (
             store_person_movies,
         )
-        from art_graph.cinema_data_providers.cache.orm_models import (
+        from tmdb_cinema_graph.cache.orm_models import (
             CreditRecord,
             MovieRecord,
             PersonRecord,
             utcnow,
         )
-        from art_graph.cinema_data_providers.cache.schema import ensure_schema
-        from art_graph.cinema_data_providers.tmdb_models import (
+        from tmdb_cinema_graph.cache.schema import ensure_schema
+        from tmdb_cinema_graph.tmdb_models import (
             MovieCreditRole,
             Person,
         )
-        from sqlalchemy import create_engine, func, select, update
-        from sqlalchemy.orm import Session
 
         from cinema_game_backend.sources.tmdb import client as tmdb_client
 
@@ -221,8 +221,8 @@ def test_concurrent_cache_init_is_safe(postgres_cache_url):
     """Instances starting together must not collide on the cache's DDL."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from art_graph.cinema_data_providers.cache.orm_models import Base
     from sqlalchemy import create_engine, inspect
+    from tmdb_cinema_graph.cache.orm_models import Base
 
     from cinema_game_backend.sources.tmdb import client as tmdb_client
 
@@ -248,11 +248,11 @@ def test_cache_url_round_trips_on_postgres(postgres_cache_url):
     import asyncio
     import datetime
 
-    from art_graph.cinema_data_providers.cache.operations import store_person_movies
-    from art_graph.cinema_data_providers.cache.orm_models import Base
-    from art_graph.cinema_data_providers.tmdb_models import MovieCreditRole, Person
     from sqlalchemy import inspect
     from sqlalchemy.orm import Session
+    from tmdb_cinema_graph.cache.operations import store_person_movies
+    from tmdb_cinema_graph.cache.orm_models import Base
+    from tmdb_cinema_graph.tmdb_models import MovieCreditRole, Person
 
     from cinema_game_backend.sources.tmdb import client as tmdb_client
 

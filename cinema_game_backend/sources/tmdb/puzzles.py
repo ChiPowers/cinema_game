@@ -10,9 +10,9 @@ popularity and movie fields. A graph-based puzzle maker replaces it (ADR 0010).
 import asyncio
 import random
 
-from art_graph.cinema_data_providers.filters import MovieFilter
-from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 from langsmith import traceable
+from tmdb_cinema_graph.filters import MovieFilter
+from tmdb_cinema_graph.tmdb.client import TMDbClient
 
 from ...config import DIFFICULTY_HOPS
 from ..base import Puzzle

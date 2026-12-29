@@ -1,8 +1,8 @@
 """The TMDb adapter for accepting moves."""
 
-from art_graph.cinema_data_providers.tmdb.client import TMDbClient
-from art_graph.cinema_data_providers.tmdb_models import Movie as TMDbMovie
-from art_graph.cinema_data_providers.tmdb_models import Person as TMDbPerson
+from tmdb_cinema_graph.tmdb.client import TMDbClient
+from tmdb_cinema_graph.tmdb_models import Movie as TMDbMovie
+from tmdb_cinema_graph.tmdb_models import Person as TMDbPerson
 
 from ...models.ids import EntityId
 from ..base import Movie, Person
