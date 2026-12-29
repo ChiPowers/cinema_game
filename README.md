@@ -24,7 +24,7 @@ The backend generates a puzzle: a start actor, an end actor, and a guaranteed so
 | Backend    | FastAPI (Python)                                                                                     |
 | Matching   | [rapidfuzz](https://github.com/rapidfuzz/RapidFuzz) (Levenshtein + WRatio)                          |
 | LLM fallback | Optional, via [reusable-llm-provider](https://github.com/newexo/reusable-llm-provider) (nickname resolution) |
-| Movie data | TMDb API via [art-graph](https://github.com/ChiPowers/artist-graph)                                 |
+| Movie data | TMDb API via [tmdb-cinema-graph](https://github.com/newexo/tmdb-cinema-graph-experiment)            |
 | TMDb cache | SQLAlchemy (SQLite locally, Postgres/MySQL in production)                                            |
 | Database   | SQLite (game state)                                                                                  |
 | Tracing    | LangSmith (optional)                                                                                 |
@@ -418,7 +418,7 @@ The backend uses **FastAPI dependency injection** to provide the data source and
 
 The chain is anchored by TMDb person id, not name. `from_actor` must match the actor established by the puzzle's start actor or the previous move by TMDb id — a cast member who merely shares that name is rejected, even if the name matches exactly. `to_actor`'s id (and profile image) are read directly off the matched cast member and become the anchor for the next move; no separate actor search is performed.
 
-The TMDb cache layer lives in the [art-graph](https://github.com/ChiPowers/artist-graph) library. It caches people, movies, and credits in three tables. The caller (this app) owns the database engine and configuration — art-graph has no opinion about which database backend is used. Cached data expires after 90 days (`TMDB_CACHE_MAX_AGE` in `sources/tmdb/client.py`), because TMDb's API terms forbid caching its data for longer than six months: older data is fetched again, and deleted from the cache when the backend starts.
+The TMDb cache layer lives in the [tmdb-cinema-graph](https://github.com/newexo/tmdb-cinema-graph-experiment) library. It caches people, movies, and credits in three tables. The caller (this app) owns the database engine and configuration — tmdb-cinema-graph has no opinion about which database backend is used. Cached data expires after 90 days (`TMDB_CACHE_MAX_AGE` in `sources/tmdb/client.py`), because TMDb's API terms forbid caching its data for longer than six months: older data is fetched again, and deleted from the cache when the backend starts.
 
 The backend deletes expired rows only at startup, and a failed deletion is logged without stopping it. Expired rows are never served, but they stay stored until the next successful deletion, so a backend running longer than about 90 days without a restart could keep TMDb data past the six-month limit. The app deliberately does not schedule deletions itself: a deletion scans the cache's tables, which can strain a large database, and a mistaken one could damage it. Whether, when and how to delete expired rows between restarts is for whoever operates the database to decide, under a responsible person's supervision.
 
