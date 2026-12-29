@@ -31,8 +31,8 @@ def normalise_db_url(url: str) -> str:
     """Pin bare postgres:// / postgresql:// URLs to the psycopg (v3) driver.
 
     Hosts hand out the bare forms; SQLAlchemy rejects postgres:// and would
-    resolve postgresql:// to psycopg2. Shared by the app DB and the TMDb cache
-    so both engines use the driver we depend on.
+    resolve postgresql:// to psycopg2. Shared by the app DB and a data source's
+    cache, so both engines use the driver we depend on.
     """
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
@@ -149,9 +149,9 @@ DIFFICULTY_HOPS = {
     "hard": (6, 8),
 }
 
-# When a title is shared by multiple films, validate_move walks TMDb search
-# results in order looking for one whose cast contains both named actors,
-# stopping at the first match. This caps how many candidates get walked so a
-# pathological title can't trigger unbounded get_movie_cast calls (each a
-# live TMDb request when caching is disabled).
+# When a title is shared by multiple films, validate_move walks the data
+# source's matches in order looking for one whose cast contains both named
+# actors, stopping at the first match. This caps how many candidates get walked
+# so a pathological title can't trigger unbounded cast lookups (each possibly a
+# live request to the source).
 MAX_MOVIE_SEARCH_CANDIDATES = 10

@@ -1,6 +1,6 @@
 import pytest
 
-from cinema_game_backend.tmdb_ids import from_tmdb, to_tmdb
+from cinema_game_backend.sources.tmdb.ids import from_tmdb, to_tmdb
 
 
 class TestToTmdb:

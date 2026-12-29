@@ -15,8 +15,8 @@ from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 from langsmith import traceable
 
 from ...config import DIFFICULTY_HOPS
-from ...tmdb_ids import from_tmdb, to_tmdb
 from ..base import Puzzle
+from .ids import from_tmdb, to_tmdb
 
 # Minimum TMDb popularity score for actors selected in puzzles.
 # TMDb popularity is a daily trending score — even major stars typically score 5–20.

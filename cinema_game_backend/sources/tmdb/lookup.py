@@ -5,8 +5,8 @@ from art_graph.cinema_data_providers.tmdb_models import Movie as TMDbMovie
 from art_graph.cinema_data_providers.tmdb_models import Person as TMDbPerson
 
 from ...models.ids import EntityId
-from ...tmdb_ids import from_tmdb, to_tmdb
 from ..base import Movie, Person
+from .ids import from_tmdb, to_tmdb
 
 
 def _person(person: TMDbPerson) -> Person:
