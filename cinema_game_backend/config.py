@@ -96,9 +96,9 @@ def validate_llm_config() -> str:
     """Check everything knowable without importing a vendor SDK; return the name.
 
     Called from the application lifespan so a misconfigured deployment fails
-    at rollout instead of serving games with nickname resolution silently
-    disabled. Deliberately does NOT construct the provider: that costs ~773 ms
-    of vendor import, and the LLM is a fallback most games never reach.
+    at rollout. No route uses the LLM: names are matched by the data source
+    (ADR 0011 §2). Deliberately does NOT construct the provider: that costs
+    ~773 ms of vendor import.
 
     Reads os.getenv at call time rather than using this module's constants,
     which are bound at import and cannot be monkeypatched by tests.

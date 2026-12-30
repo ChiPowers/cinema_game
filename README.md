@@ -22,8 +22,8 @@ The backend generates a puzzle: a start actor, an end actor, and a guaranteed so
 | Layer      | Technology                                                                                           |
 |------------|------------------------------------------------------------------------------------------------------|
 | Backend    | FastAPI (Python)                                                                                     |
-| Matching   | [rapidfuzz](https://github.com/rapidfuzz/RapidFuzz) (Levenshtein + WRatio)                          |
-| LLM fallback | Optional, via [reusable-llm-provider](https://github.com/newexo/reusable-llm-provider) (nickname resolution) |
+| Matching   | By the data source; the TMDb adapter uses [rapidfuzz](https://github.com/rapidfuzz/RapidFuzz) (Levenshtein + WRatio) |
+| LLM provider | [reusable-llm-provider](https://github.com/newexo/reusable-llm-provider), validated at startup; no route uses it |
 | Movie data | TMDb API via [tmdb-cinema-graph](https://github.com/newexo/tmdb-cinema-graph-experiment)            |
 | TMDb cache | SQLAlchemy (SQLite locally, Postgres/MySQL in production)                                            |
 | Database   | SQLite (game state)                                                                                  |
@@ -56,7 +56,7 @@ Requires Python >=3.10, <3.15.
 poetry install
 ```
 
-This installs **no LLM backend** — the app will not start until you also install a provider extra. See [LLM provider](#llm-provider) below before running anything.
+This installs **no LLM backend**. The app needs none: no route uses an LLM. The LLM experiment harness and the functional tests do; see [LLM provider](#llm-provider) below.
 
 To also install dev tools (ruff, pytest):
 
@@ -78,7 +78,7 @@ poetry install --with dev,notebook
 
 ### LLM provider
 
-Cinema Game needs exactly one LLM backend to start; it does not pick one for you and it does not run without one.
+The app uses no LLM and starts without one. The LLM experiment harness and the functional tests need exactly one backend; nothing picks one for you.
 
 Install the extra for the provider you want:
 
@@ -114,7 +114,7 @@ Each provider also has its own optional model override — unset falls back to t
 
 There is no global `LLM_MODEL` any more. If your `secrets/.env` predates this change and still has one, it's inert — remove it.
 
-The configuration above is validated when the app starts (so a misconfigured deploy fails at rollout, not mid-game), but the provider itself is only constructed the first time it's actually needed — importing a vendor SDK costs ~773 ms, and most moves never reach the LLM fallback. That means every cold start is faster, at the cost of the first move that needs nickname resolution being that much slower.
+The configuration above is validated when a provider is built, not when the app starts. No route uses the LLM: what a player types is matched by the data source (see [Architecture](#architecture)), and no name is sent to an LLM. The provider is built only by the LLM experiment harness and the functional tests. What remains of the LLM configuration is still to be decided.
 
 The functional test suite exercises a real provider, so `make test-functional` needs both an installed extra and `LLM_PROVIDER` set — it cannot run against a bare install.
 
@@ -124,7 +124,7 @@ Copy `secrets/.env.example` to `secrets/.env` and fill in your keys:
 
 ```
 TMDB_API_KEY=...          # Required
-LLM_PROVIDER=anthropic    # Required — see LLM provider above
+LLM_PROVIDER=anthropic    # Only for the LLM experiment harness and functional tests
 ANTHROPIC_API_KEY=...     # Required when LLM_PROVIDER=anthropic
 ```
 
@@ -165,29 +165,10 @@ Each player move produces a `validate_move` trace with the following child spans
 
 ```
 validate_move (chain)
-└── check_movie_candidate (tool)   — once per TMDb candidate checked; stops at the first full match
-    ├── resolve_actor (tool)   — from_actor
-    │   └── llm_name_match (tool)   — only if fuzzy matching failed and LLM is available
-    └── resolve_actor (tool)   — to_actor
-        └── llm_name_match (tool)   — only if fuzzy matching failed and LLM is available
+└── check_movie_candidate (tool)   — once per candidate checked; stops at the first full match
 ```
 
-For an ambiguous title (e.g. "Batman"), `check_movie_candidate` appears once per candidate walked before a match is found — most moves show it only once, since the top-ranked candidate is checked first and the walk short-circuits on success.
-
-**Reading the traces:**
-
-| What you see | What it means |
-|---|---|
-| `resolve_actor` returns an `ActorMatch` with no `llm_name_match` child | Fuzzy matching succeeded |
-| `resolve_actor` has an `llm_name_match` child that returns an `ActorMatch` | Fuzzy matching failed, LLM resolved the name (e.g. nickname) |
-| `resolve_actor` has an `llm_name_match` child that returns `None` | Both fuzzy matching and LLM failed |
-| `resolve_actor` returns `None` with no `llm_name_match` child | Fuzzy matching failed and no LLM provider is configured |
-
-When the LLM fallback is skipped, the `resolve_actor` span carries explicit metadata:
-- `llm_fallback_skipped: true`
-- `unresolved_query: "<player input>"`
-
-These metadata fields are filterable in the LangSmith UI, making it easy to find moves where an LLM provider would have helped.
+Each `check_movie_candidate` asks the data source, in one call, whom the two typed names mean in that film's cast. For an ambiguous title (e.g. "Batman"), it appears once per candidate walked before a match is found — most moves show it only once, since the top-ranked candidate is checked first and the walk short-circuits on success.
 
 ### LLM experiment harness (LangSmith)
 
@@ -409,12 +390,11 @@ poetry install --with notebook
 
 ## Architecture
 
-The backend uses **FastAPI dependency injection** to provide the data source and the LLM provider. The game reaches its data source only through the `Lookup` and `PuzzleMaker` protocols in `sources/base.py`; `sources/tmdb/` implements both. At startup, `create_tmdb_source()` reads the cache configuration and builds the lookup and the puzzle maker over one shared client, either a `CachedTMDbClient` (backed by SQLAlchemy) or a plain `TMDbClient`; `validate_llm_config()` also runs at startup and fails fast if `LLM_PROVIDER` is unset, unrecognized, missing required credentials, or its extra isn't installed. The LLM provider itself is constructed by `create_llm_provider()` (via reusable-llm-provider) lazily, the first time a route actually needs it, since importing a vendor SDK is too slow for the cold-start path — see [LLM provider](#llm-provider) above. The lookup, the puzzle maker and the LLM provider are injected into route handlers via `Depends()`.
+The backend uses **FastAPI dependency injection** to provide the data source. The game reaches its data source only through the `Lookup` and `PuzzleMaker` protocols in `sources/base.py`; `sources/tmdb/` implements both. At startup, `create_tmdb_source()` reads the cache configuration and builds the lookup and the puzzle maker over one shared client, either a `CachedTMDbClient` (backed by SQLAlchemy) or a plain `TMDbClient`; `validate_llm_config()` also runs at startup and fails fast if `LLM_PROVIDER` is unset, unrecognized, missing required credentials, or its extra isn't installed. No route uses the LLM provider. The lookup and the puzzle maker are injected into route handlers via `Depends()`.
 
-**Move validation** works in three stages:
-1. **TMDb lookup** — search for movies matching the title (TMDb may return multiple candidates for an ambiguous title, e.g. "Batman"). Check the top-ranked candidate's cast first; if a title is ambiguous and the top-ranked film doesn't have both actors, walk the remaining candidates in TMDb's own order until one does.
-2. **Fuzzy matching** — rapidfuzz Levenshtein distance + WRatio scoring resolves typos and minor misspellings against the cast list.
-3. **LLM fallback** (optional) — if fuzzy matching fails and an LLM provider is available, an LLM call resolves harder cases like nicknames ("Larry" → "Laurence").
+**Move validation** works in two stages. What the player typed is matched by the data source, and the game applies its rules to the answers (ADR 0011 §2):
+1. **Titles** — the source gives the films a typed title could mean, best first (TMDb may return several for an ambiguous title, e.g. "Batman"). The top-ranked candidate is checked first; if a title is ambiguous and the top-ranked film doesn't have both actors, the remaining candidates are walked in the source's own order until one does.
+2. **Names in a cast** — for each candidate, the source says whom each typed name means in its cast: everyone of the matched name, or nobody. The TMDb adapter matches with rapidfuzz (Levenshtein distance + WRatio), which resolves typos and minor misspellings but not nicknames ("Larry" for "Laurence"). No name is sent to an LLM.
 
 The chain is anchored by TMDb person id, not name. `from_actor` must match the actor established by the puzzle's start actor or the previous move by TMDb id — a cast member who merely shares that name is rejected, even if the name matches exactly. `to_actor`'s id (and profile image) are read directly off the matched cast member and become the anchor for the next move; no separate actor search is performed.
 

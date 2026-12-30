@@ -26,9 +26,9 @@ RUN apt-get update \
 # LLM_PROVIDER is derived from it below, setting the image's DEFAULT so it
 # matches the installed backend out of the box. An explicit override still
 # wins at runtime (e.g. docker-compose.yml's env_file loading secrets/.env),
-# so a build/runtime mismatch is still possible if that override disagrees --
-# it then fails fast at startup (see config.validate_llm_config) rather than
-# silently running with the wrong backend. "all" is not valid here.
+# so a build/runtime mismatch is still possible if that override disagrees.
+# The app itself uses no LLM and does not check this at startup; only the LLM
+# experiment harness builds a provider. "all" is not valid here.
 ARG LLM_EXTRA=vertex
 RUN case "$LLM_EXTRA" in \
       anthropic|openai|vertex|ollama) ;; \

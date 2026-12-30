@@ -2,8 +2,10 @@
 
 The game does two things with a source. Accepting a move needs live lookups
 across the whole scope: who goes by a typed name, which movies go by a typed
-title, and who is in a movie's cast. Posing a puzzle needs a puzzle for a
-difficulty. Each is a protocol here, in the game's own terms. A source's
+title, and whom a typed name means in a movie's cast. Matching what the player
+typed is the source's (ADR 0011 §2); the game applies its rules to the answer.
+Posing a puzzle needs a puzzle for a difficulty. Each is a protocol here, in
+the game's own terms. A source's
 adapter, under ``sources``, implements them; it is the only code that imports
 the source's library, knows its IDs, or sees its models.
 """
@@ -49,8 +51,12 @@ class Lookup(Protocol):
         """Movies that go by ``title``, best match first, as the source matches."""
         ...
 
-    async def cast(self, movie_id: EntityId) -> list[Person]:
-        """A movie's cast, in billing order."""
+    async def cast_members_named(
+        self, movie_id: EntityId, names: list[str]
+    ) -> dict[str, list[Person]]:
+        """For each typed name, the members of a movie's cast it means, as the
+        source matches: everyone of the matched name, so that two people of one
+        name can be told apart by ID, or nobody."""
         ...
 
 

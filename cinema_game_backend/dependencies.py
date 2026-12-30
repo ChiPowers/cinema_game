@@ -1,7 +1,7 @@
 import jwt
 from fastapi import Header, HTTPException, Request
 
-from .config import NEXTAUTH_SECRET, create_llm_provider
+from .config import NEXTAUTH_SECRET
 from .sources.base import Lookup, PuzzleMaker
 
 
@@ -11,20 +11,6 @@ def get_lookup(request: Request) -> Lookup:
 
 def get_puzzle_maker(request: Request) -> PuzzleMaker:
     return request.app.state.puzzle_maker
-
-
-def get_llm(request: Request):
-    """Return the LLM provider, constructing it on first use.
-
-    The lifespan has already validated the configuration and confirmed the
-    backend module is present (via find_spec, which locates without
-    importing). That rules out the reasons a healthy container could have
-    caught at startup -- failure here is limited to problems only an actual
-    import can reveal, such as a broken transitive install.
-    """
-    if request.app.state.llm is None:
-        request.app.state.llm = create_llm_provider()
-    return request.app.state.llm
 
 
 async def require_auth(authorization: str = Header(...)) -> dict:

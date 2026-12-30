@@ -9,7 +9,6 @@ from .config import (
     BETA_SEED_EMAILS,
     INTERNAL_SECRET,
     NEXTAUTH_SECRET,
-    validate_llm_config,
 )
 from .database import init_db, seed_beta_users
 from .routes.auth import router as auth_router
@@ -30,13 +29,6 @@ async def lifespan(app: FastAPI):
     init_db()
     seed_beta_users(BETA_SEED_EMAILS)
     app.state.lookup, app.state.puzzle_maker = create_tmdb_source()
-    # Raises if LLM_PROVIDER is unset, unknown, its credentials are missing,
-    # or its backend is not installed. A container that cannot resolve
-    # nicknames must not start. The provider itself is built on first use --
-    # importing it costs ~773 ms, and the LLM is a fallback most games never
-    # reach, so it does not belong on the cold-start path.
-    validate_llm_config()
-    app.state.llm = None
     yield
 
 

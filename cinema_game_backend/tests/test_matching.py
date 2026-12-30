@@ -1,6 +1,6 @@
 """Tests for fuzzy actor name matching against cast lists."""
 
-from cinema_game_backend.matching import find_actor_in_cast
+from cinema_game_backend.sources.tmdb.matching import find_actor_in_cast
 
 
 class TestExactMatch:

@@ -233,7 +233,11 @@ class TestReplayGame:
         await replay_game(lookup, game)
 
         # Second call to validate_move should use "Natalie Portman" as from_actor.
-        assert lookup.cast_requests == ["10195", "10195"]
+        assert [movie_id for movie_id, _ in lookup.match_requests] == [
+            "10195",
+            "10195",
+        ]
+        assert lookup.match_requests[1][1][0] == "Natalie Portman"
 
     async def test_from_actor_unchanged_after_failure(self, lookup):
         """After a failed move, from_actor should remain the same."""

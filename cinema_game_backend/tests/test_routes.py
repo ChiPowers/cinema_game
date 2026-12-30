@@ -4,7 +4,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from cinema_game_backend.dependencies import (
-    get_llm,
     get_lookup,
     get_puzzle_maker,
     require_auth,
@@ -149,14 +148,6 @@ def lookup():
     app.dependency_overrides[get_lookup] = lambda: fake
     yield fake
     app.dependency_overrides.pop(get_lookup, None)
-
-
-@pytest.fixture(autouse=True)
-def no_llm():
-    """Route tests run without an LLM provider (fuzzy matching only)."""
-    app.dependency_overrides[get_llm] = lambda: None
-    yield
-    app.dependency_overrides.pop(get_llm, None)
 
 
 @pytest.fixture(autouse=True)
