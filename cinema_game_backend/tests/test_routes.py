@@ -11,7 +11,7 @@ from cinema_game_backend.dependencies import (
 from cinema_game_backend.main import app
 from cinema_game_backend.models.game import ValidationResult
 from cinema_game_backend.routes.game import _reached_end, _resolve_actor
-from cinema_game_backend.sources.base import Person
+from cinema_game_backend.sources.base import Person, SourceUnavailable
 
 from .fakes import FakeLookup, FakePuzzleMaker
 
@@ -193,6 +193,24 @@ class TestNewGame:
         client.post("/game/new?difficulty=hard")
 
         assert puzzle_maker.difficulties == ["hard"]
+
+
+class TestSourceUnavailable:
+    def test_an_unavailable_source_is_a_503_with_a_clear_message(self, lookup):
+        class DownPuzzleMaker:
+            async def make_puzzle(self, difficulty):
+                raise SourceUnavailable("timed out")
+
+        app.dependency_overrides[get_puzzle_maker] = lambda: DownPuzzleMaker()
+        try:
+            res = TestClient(app).post("/game/new?difficulty=easy")
+        finally:
+            app.dependency_overrides.pop(get_puzzle_maker, None)
+
+        assert res.status_code == 503
+        assert res.json() == {
+            "detail": "The game's data source is unavailable; try again shortly."
+        }
 
 
 class TestGetGame:
