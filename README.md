@@ -138,6 +138,14 @@ ANTHROPIC_API_KEY=...     # Required when LLM_PROVIDER=anthropic
 
 For local development, `TMDB_CACHE_DISABLE=true` is the simplest option. For production or heavy use, set `TMDB_CACHE_URL` to a database URL (Postgres is recommended on hosts with an ephemeral filesystem such as Cloud Run), or `TMDB_CACHE_PATH` to a writable SQLite file path — this dramatically reduces TMDb API calls. If both are set, `TMDB_CACHE_URL` wins and a warning is logged.
 
+**Data source as a service** — with `DATA_SOURCE_URL` set, the game reaches its data source as a service at that URL, through the HTTP adapter in `sources/http.py`, and builds no TMDb client; the TMDb key and cache settings above are then unused. Without it, the game uses the in-process TMDb adapter, as before.
+
+| Variable | Effect |
+|----------|--------|
+| `DATA_SOURCE_URL=https://…` | The source service's base URL, such as the TMDb service from [tmdb-cinema-graph](https://github.com/newexo/tmdb-cinema-graph-experiment), or `http://localhost:8080` for one run locally |
+
+On Cloud Run (where `K_SERVICE` is set), each request to the service carries an identity token for its URL, from the metadata server; the revision's service account needs permission to invoke the service. Elsewhere no token is sent. Lookups time out after 10 seconds and puzzles after 30. If the service is down, too slow or answers 503, the game answers 503 with "The game's data source is unavailable; try again shortly."
+
 **LangSmith tracing** (optional):
 
 ```

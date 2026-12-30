@@ -85,3 +85,11 @@ class PuzzleMaker(Protocol):
     async def make_puzzle(self, difficulty: str) -> Puzzle:
         """A puzzle for ``difficulty``: easy, medium or hard."""
         ...
+
+
+class SourceUnavailable(Exception):
+    """The source cannot answer now: it is down, too slow, or refusing.
+
+    The game answers 503, and the player can try again. Any other error from a
+    source is a defect, and is not caught.
+    """
