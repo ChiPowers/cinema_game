@@ -50,17 +50,17 @@ def mock_tmdb(thor_cast):
 class TestValidMove:
     async def test_both_actors_exact(self, mock_tmdb):
         result = await validate_move(
-            mock_tmdb, "Chris Hemsworth", "Thor", "Natalie Portman", from_actor_id=1
+            mock_tmdb, "Chris Hemsworth", "Thor", "Natalie Portman", from_actor_id="1"
         )
         assert result.valid is True
         assert result.from_actor_found is True
         assert result.to_actor_found is True
-        assert result.movie_id == 10195
+        assert result.movie_id == "10195"
         assert result.movie_title == "Thor"
 
     async def test_minor_typo_accepted(self, mock_tmdb):
         result = await validate_move(
-            mock_tmdb, "Chris Hemsworth", "Thor", "Natalie Portmen", from_actor_id=1
+            mock_tmdb, "Chris Hemsworth", "Thor", "Natalie Portmen", from_actor_id="1"
         )
         assert result.valid is True
         assert result.to_actor_found is True
@@ -69,7 +69,7 @@ class TestValidMove:
 class TestInvalidMove:
     async def test_actor_not_in_cast(self, mock_tmdb):
         result = await validate_move(
-            mock_tmdb, "Chris Hemsworth", "Thor", "Leonardo DiCaprio", from_actor_id=1
+            mock_tmdb, "Chris Hemsworth", "Thor", "Leonardo DiCaprio", from_actor_id="1"
         )
         assert result.valid is False
         assert result.from_actor_found is True
@@ -78,7 +78,7 @@ class TestInvalidMove:
 
     async def test_neither_actor_in_cast(self, mock_tmdb):
         result = await validate_move(
-            mock_tmdb, "Brad Pitt", "Thor", "Leonardo DiCaprio", from_actor_id=999
+            mock_tmdb, "Brad Pitt", "Thor", "Leonardo DiCaprio", from_actor_id="999"
         )
         assert result.valid is False
         assert result.from_actor_found is False
@@ -91,7 +91,7 @@ class TestInvalidMove:
             "Chris Hemsworth",
             "Nonexistent Movie",
             "Natalie Portman",
-            from_actor_id=1,
+            from_actor_id="1",
         )
         assert result.valid is False
         assert "not found" in result.explanation.lower()
@@ -104,26 +104,26 @@ class TestMisspelledFinalActor:
     async def test_misspelled_name_still_valid(self, mock_tmdb):
         # "Kat Denings" -> "Kat Dennings" (distance 1)
         result = await validate_move(
-            mock_tmdb, "Chris Hemsworth", "Thor", "Kat Denings", from_actor_id=1
+            mock_tmdb, "Chris Hemsworth", "Thor", "Kat Denings", from_actor_id="1"
         )
         assert result.valid is True
         assert result.to_actor_found is True
 
     async def test_explanation_uses_canonical_name(self, mock_tmdb):
         result = await validate_move(
-            mock_tmdb, "Chris Hemsworth", "Thor", "Kat Denings", from_actor_id=1
+            mock_tmdb, "Chris Hemsworth", "Thor", "Kat Denings", from_actor_id="1"
         )
         assert "Kat Dennings" in result.explanation
 
     async def test_to_actor_name_is_canonical(self, mock_tmdb):
         result = await validate_move(
-            mock_tmdb, "Chris Hemsworth", "Thor", "Kat Denings", from_actor_id=1
+            mock_tmdb, "Chris Hemsworth", "Thor", "Kat Denings", from_actor_id="1"
         )
         assert result.to_actor_name == "Kat Dennings"
 
     async def test_from_actor_name_is_canonical(self, mock_tmdb):
         result = await validate_move(
-            mock_tmdb, "Chris Hemswerth", "Thor", "Kat Dennings", from_actor_id=1
+            mock_tmdb, "Chris Hemswerth", "Thor", "Kat Dennings", from_actor_id="1"
         )
         assert result.from_actor_name == "Chris Hemsworth"
 
@@ -180,7 +180,7 @@ class TestLLMFallback:
             "Marlon Brando",
             "Apocalypse Now",
             "Larry Fishburne",
-            from_actor_id=1,
+            from_actor_id="1",
             llm=mock_llm,
         )
         assert result.valid is True
@@ -193,7 +193,7 @@ class TestLLMFallback:
             "Marlon Brando",
             "Apocalypse Now",
             "Larry Fishburne",
-            from_actor_id=1,
+            from_actor_id="1",
         )
         assert result.valid is False
         assert result.to_actor_found is False
@@ -205,7 +205,7 @@ class TestLLMFallback:
             "Marlon Brando",
             "Apocalypse Now",
             "Larry Fishburne",
-            from_actor_id=1,
+            from_actor_id="1",
             llm=llm,
         )
         assert result.valid is False
@@ -232,7 +232,7 @@ class TestLLMFallback:
             "Marlon Brando",
             "Apocalypse Now",
             "Larry Fishburne",
-            from_actor_id=1,
+            from_actor_id="1",
             llm=llm,
         )
         assert result.valid is False
@@ -246,7 +246,7 @@ class TestLLMFallback:
             "Marlon Brando",
             "Apocalypse Now",
             "Laurence Fishburne",
-            from_actor_id=1,
+            from_actor_id="1",
             llm=mock_llm,
         )
         assert result.valid is True
@@ -256,9 +256,9 @@ class TestLLMFallback:
 class TestMovieMetadata:
     async def test_result_includes_movie_metadata(self, mock_tmdb):
         result = await validate_move(
-            mock_tmdb, "Chris Hemsworth", "Thor", "Natalie Portman", from_actor_id=1
+            mock_tmdb, "Chris Hemsworth", "Thor", "Natalie Portman", from_actor_id="1"
         )
-        assert result.movie_id == 10195
+        assert result.movie_id == "10195"
         assert result.movie_title == "Thor"
         assert result.movie_year == "2011"
         assert result.poster_url is not None
@@ -295,10 +295,10 @@ class TestAmbiguousTitle:
             "Jack Nicholson",
             "Batman",
             "Michael Keaton",
-            from_actor_id=2,
+            from_actor_id="2",
         )
         assert result.valid is True
-        assert result.movie_id == 268
+        assert result.movie_id == "268"
         assert result.movie_title == "Batman"
         assert result.movie_year == "1989"
 
@@ -311,7 +311,7 @@ class TestAmbiguousTitle:
         tmdb.get_movie_cast.return_value = make_cast("Michael Keaton", "Jack Nicholson")
 
         result = await validate_move(
-            tmdb, "Jack Nicholson", "Batman", "Michael Keaton", from_actor_id=2
+            tmdb, "Jack Nicholson", "Batman", "Michael Keaton", from_actor_id="2"
         )
 
         assert result.valid is True
@@ -325,10 +325,10 @@ class TestAmbiguousTitle:
             "Jack Nicholson",
             "Batman",
             "Leonardo DiCaprio",
-            from_actor_id=2,
+            from_actor_id="2",
         )
         assert result.valid is False
-        assert result.movie_id == 414906
+        assert result.movie_id == "414906"
         assert "The Batman" in result.explanation
 
     async def test_respects_max_candidates_cap(self, monkeypatch):
@@ -354,7 +354,7 @@ class TestAmbiguousTitle:
         tmdb.get_movie_cast.side_effect = get_movie_cast
 
         result = await validate_move(
-            tmdb, "Jack Nicholson", "Batman", "Michael Keaton", from_actor_id=1
+            tmdb, "Jack Nicholson", "Batman", "Michael Keaton", from_actor_id="1"
         )
 
         assert result.valid is False
@@ -380,7 +380,7 @@ class TestActorIdentityAnchor:
             from_actor="Chris Pine",
             movie_title="Bandits",
             to_actor="Cate Blanchett",
-            from_actor_id=64,  # the actual anchored person's TMDb id
+            from_actor_id="64",  # the actual anchored person's TMDb id
         )
 
         assert result.valid is False
@@ -390,11 +390,11 @@ class TestActorIdentityAnchor:
         """The next actor's TMDb id should come straight from the cast
         member validate_move matched, not require a separate lookup."""
         result = await validate_move(
-            mock_tmdb, "Chris Hemsworth", "Thor", "Natalie Portman", from_actor_id=1
+            mock_tmdb, "Chris Hemsworth", "Thor", "Natalie Portman", from_actor_id="1"
         )
 
         assert result.valid is True
-        assert result.to_actor_id == 2
+        assert result.to_actor_id == "2"
 
 
 class TestLLMNameMatchErrorHandling:

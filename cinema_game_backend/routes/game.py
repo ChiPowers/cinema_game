@@ -25,9 +25,12 @@ router = APIRouter(prefix="/game", tags=["game"])
 
 
 async def _resolve_actor(
-    tmdb: TMDbClient, name: str, fallback_id: EntityId = 0
+    tmdb: TMDbClient, name: str, fallback_id: EntityId | None = None
 ) -> dict:
-    """Look up an actor by name and return their TMDb ID + canonical name."""
+    """Look up an actor by name and return their ID and canonical name.
+
+    The ID is ``fallback_id``, or None, when the search finds nobody.
+    """
     person = await tmdb.search_person(name)
     if person:
         return {
@@ -39,13 +42,16 @@ async def _resolve_actor(
 
 
 def _reached_end(
-    next_actor_id: EntityId, next_actor_name: str, end_actor: dict
+    next_actor_id: EntityId | None, next_actor_name: str, end_actor: dict
 ) -> bool:
     """
-    Win condition: compare by TMDb ID when available, fall back to normalised name.
+    Win condition: compare by ID when both are known, fall back to normalised name.
     Handles typos and name variants (e.g. 'Brad Pitt' vs 'William Bradley Pitt').
+    A game stored before string IDs may hold its end actor's ID as an integer.
     """
-    end_id = end_actor.get("id", 0)
+    end_id = end_actor.get("id")
+    if end_id is not None:
+        end_id = str(end_id)
     if next_actor_id and end_id and next_actor_id == end_id:
         return True
     # Normalised name fallback (strips extra whitespace, case-insensitive)
@@ -216,7 +222,7 @@ async def undo_move(
     restored_actor = await _resolve_actor(
         tmdb,
         last_move["from_actor"],
-        fallback_id=game["start_actor"]["id"] if not game["moves"] else 0,
+        fallback_id=game["start_actor"]["id"] if not game["moves"] else None,
     )
     strikes = game.get("strikes", 0)
     await run_in_threadpool(

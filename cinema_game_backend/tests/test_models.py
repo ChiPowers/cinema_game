@@ -17,10 +17,19 @@ from cinema_game_backend.models.game import (
 
 class TestActor:
     def test_basic(self):
-        a = Actor(name="Brad Pitt", id=287)
+        a = Actor(name="Brad Pitt", id="287")
         assert a.name == "Brad Pitt"
-        assert a.id == 287
+        assert a.id == "287"
         assert a.profile_url is None
+
+    def test_legacy_integer_id(self):
+        assert Actor(name="Brad Pitt", id=287).id == "287"
+
+    def test_wikidata_id(self):
+        assert Actor(name="Brad Pitt", id="Q35332").id == "Q35332"
+
+    def test_no_id(self):
+        assert Actor(name="Brad Pitt", id=None).id is None
 
     def test_with_profile_url(self):
         a = Actor(
@@ -36,7 +45,7 @@ class TestActor:
 
     def test_wrong_id_type(self):
         with pytest.raises(ValidationError):
-            Actor(name="Brad Pitt", id="not_an_int")
+            Actor(name="Brad Pitt", id=287.5)
 
     def test_round_trip(self):
         a = Actor(name="Brad Pitt", id=287, profile_url="https://example.com/img.jpg")
@@ -122,7 +131,24 @@ class TestMove:
             poster_url="https://image.tmdb.org/t/p/w500/poster.jpg",
             backdrop_url="https://image.tmdb.org/t/p/w1280/backdrop.jpg",
         )
-        assert m.movie_id == 76203
+        assert m.movie_id == "76203"
+
+    def test_legacy_stored_move_loads_with_string_ids(self):
+        """A move saved before string IDs, as it sits in a game's moves JSON."""
+        stored = {
+            "from_actor": "Brad Pitt",
+            "movie": "12 Years a Slave",
+            "to_actor": "Michael Fassbender",
+            "movie_id": 76203,
+            "from_actor_id": 287,
+            "to_actor_id": 17288,
+        }
+        m = Move(**stored)
+        assert (m.movie_id, m.from_actor_id, m.to_actor_id) == (
+            "76203",
+            "287",
+            "17288",
+        )
 
     def test_round_trip(self):
         m = Move(

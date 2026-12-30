@@ -127,7 +127,7 @@ class TestExportGame:
         first = game.moves[0]
         assert first.movie == "12 Years a Slave"
         assert first.actor == "Michael Fassbender"
-        assert first.expected.movie_id == 76203
+        assert first.expected.movie_id == "76203"
         assert first.expected.movie_title == "12 Years a Slave"
         assert first.expected.actor_name == "Michael Fassbender"
 
@@ -136,9 +136,9 @@ class TestExportGame:
         mock_load.return_value = sample_game_dict
         game = export_game("abc-123")
 
-        assert game.start_actor_id == 287
-        assert game.moves[0].expected.actor_id == 17288
-        assert game.moves[1].expected.actor_id == 4586
+        assert game.start_actor_id == "287"
+        assert game.moves[0].expected.actor_id == "17288"
+        assert game.moves[1].expected.actor_id == "4586"
 
     @patch("cinema_game_backend.experiments.export.load_game")
     def test_export_empty_game(self, mock_load, empty_game_dict):

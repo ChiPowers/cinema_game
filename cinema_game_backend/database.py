@@ -40,16 +40,20 @@ games = Table(
     metadata,
     Column("id", Text, primary_key=True),
     Column("start_actor_name", Text, nullable=False),
-    Column("start_actor_id", Integer, nullable=False),
+    # Actor IDs are opaque strings from the game's data source (ADR 0008);
+    # NULL is "no ID".
+    Column("start_actor_id", Text),
     Column("end_actor_name", Text, nullable=False),
-    Column("end_actor_id", Integer, nullable=False),
+    Column("end_actor_id", Text),
     Column("difficulty", Text, nullable=False),
     Column("known_solution", Text, nullable=False),
     Column("moves", Text, nullable=False, server_default="[]"),
     Column("current_actor_name", Text, nullable=False),
-    Column("current_actor_id", Integer, nullable=False),
+    Column("current_actor_id", Text),
     Column("status", String, nullable=False, server_default="in_progress"),
     Column("strikes", Integer, nullable=False, server_default="0"),
+    # The data source the game's IDs come from: "tmdb" or "wikidata".
+    Column("source", Text, nullable=False, server_default="tmdb"),
     Column("created_at", DateTime(timezone=True), server_default=func.now()),
     Column("updated_at", DateTime(timezone=True), server_default=func.now()),
 )
@@ -102,15 +106,21 @@ def init_db(engine: Engine | None = None):
     pg_type. Overlapping Cloud Run instances run this at startup, so on Postgres
     the whole routine is serialised with a transaction-scoped advisory lock
     (released automatically at commit/rollback, even if the instance dies).
-    SQLite serialises writers itself.
+    On SQLite, Python's sqlite3 driver does not open a transaction for DDL, so
+    each statement would commit on its own and an interrupted table rebuild
+    would leave the games behind in the old table. An explicit BEGIN IMMEDIATE
+    makes the whole routine atomic and serialises it across processes.
     """
     with (engine or get_engine()).begin() as conn:
         if conn.dialect.name == "postgresql":
             conn.execute(
                 text("SELECT pg_advisory_xact_lock(:key)"), {"key": _INIT_LOCK_KEY}
             )
+        elif conn.dialect.name == "sqlite":
+            conn.exec_driver_sql("BEGIN IMMEDIATE")
         metadata.create_all(conn, checkfirst=True)
         _add_missing_columns(conn)
+        _migrate_to_string_ids(conn)
 
 
 def _add_missing_columns(conn: Connection) -> None:
@@ -122,6 +132,60 @@ def _add_missing_columns(conn: Connection) -> None:
         conn.execute(
             text("ALTER TABLE games ADD COLUMN strikes INTEGER NOT NULL DEFAULT 0")
         )
+
+
+_ACTOR_ID_COLUMNS = ("start_actor_id", "end_actor_id", "current_actor_id")
+
+
+def _migrate_to_string_ids(conn: Connection) -> None:
+    """Migrate a games table from TMDb's integer actor IDs to string IDs.
+
+    Adds ``source`` ("tmdb" for every existing game), and makes the three
+    actor ID columns nullable TEXT. Integer IDs become their decimal strings,
+    and 0, the old "no ID" marker, becomes NULL. Idempotent: it inspects
+    before it alters.
+    """
+    columns = {c["name"]: c for c in inspect(conn).get_columns("games")}
+    if "source" not in columns:
+        conn.execute(
+            text("ALTER TABLE games ADD COLUMN source TEXT NOT NULL DEFAULT 'tmdb'")
+        )
+    if all(columns[name]["type"].python_type is str for name in _ACTOR_ID_COLUMNS):
+        return
+    if conn.dialect.name == "postgresql":
+        for name in _ACTOR_ID_COLUMNS:
+            conn.execute(
+                text(
+                    f"ALTER TABLE games ALTER COLUMN {name} DROP NOT NULL,"
+                    f" ALTER COLUMN {name} TYPE TEXT USING NULLIF({name}, 0)::text"
+                )
+            )
+    else:
+        _rebuild_sqlite_games_table(conn)
+
+
+def _rebuild_sqlite_games_table(conn: Connection) -> None:
+    # SQLite cannot change a column's type, and an INTEGER column would turn
+    # "4724" back into a number, so the table is rebuilt from the current
+    # schema and its rows copied across.
+    old = "games_before_string_ids"
+    conn.execute(text(f"ALTER TABLE games RENAME TO {old}"))
+    games.create(conn)
+    old_columns = {c["name"] for c in inspect(conn).get_columns(old)}
+    names = [c.name for c in games.columns if c.name in old_columns]
+    values = [
+        f"CASE WHEN {name} = 0 THEN NULL ELSE CAST({name} AS TEXT) END"
+        if name in _ACTOR_ID_COLUMNS
+        else name
+        for name in names
+    ]
+    conn.execute(
+        text(
+            f"INSERT INTO games ({', '.join(names)})"
+            f" SELECT {', '.join(values)} FROM {old}"
+        )
+    )
+    conn.execute(text(f"DROP TABLE {old}"))
 
 
 def is_beta_user(email: str) -> bool:
@@ -173,6 +237,7 @@ def save_game(game: dict):
                 current_actor_id=game["current_actor"]["id"],
                 status=game["status"],
                 strikes=game.get("strikes", 0),
+                source=game.get("source", "tmdb"),
             )
         )
 
@@ -237,5 +302,6 @@ def _row_to_game(row: Row) -> dict:
         },
         "status": row.status,
         "strikes": row.strikes,
+        "source": row.source,
         "created_at": _format_timestamp(row.created_at),
     }

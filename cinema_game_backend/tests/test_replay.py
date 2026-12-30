@@ -46,7 +46,9 @@ class TestReplayMove:
                 actor_name="Natalie Portman",
             ),
         )
-        result = await replay_move(mock_tmdb, "Chris Hemsworth", move, from_actor_id=1)
+        result = await replay_move(
+            mock_tmdb, "Chris Hemsworth", move, from_actor_id="1"
+        )
         assert result.passed is True
         assert result.detail == "ok"
 
@@ -70,7 +72,9 @@ class TestReplayMove:
             CastMember(id=2, name="Natalie Portman"),
         ]
 
-        result = await replay_move(mock_tmdb, "Chris Hemsworth", move, from_actor_id=1)
+        result = await replay_move(
+            mock_tmdb, "Chris Hemsworth", move, from_actor_id="1"
+        )
 
         assert result.passed is False
         assert result.actual_valid is False
@@ -81,7 +85,9 @@ class TestReplayMove:
             actor="Leonardo DiCaprio",
             expected=ExpectedFailure(),
         )
-        result = await replay_move(mock_tmdb, "Chris Hemsworth", move, from_actor_id=1)
+        result = await replay_move(
+            mock_tmdb, "Chris Hemsworth", move, from_actor_id="1"
+        )
         assert result.passed is True
         assert result.detail == "ok"
 
@@ -96,7 +102,9 @@ class TestReplayMove:
                 actor_name="Leonardo DiCaprio",
             ),
         )
-        result = await replay_move(mock_tmdb, "Chris Hemsworth", move, from_actor_id=1)
+        result = await replay_move(
+            mock_tmdb, "Chris Hemsworth", move, from_actor_id="1"
+        )
         assert result.passed is False
         assert "Expected success but move was rejected" in result.detail
 
@@ -106,7 +114,9 @@ class TestReplayMove:
             actor="Natalie Portman",
             expected=ExpectedFailure(),
         )
-        result = await replay_move(mock_tmdb, "Chris Hemsworth", move, from_actor_id=1)
+        result = await replay_move(
+            mock_tmdb, "Chris Hemsworth", move, from_actor_id="1"
+        )
         assert result.passed is False
         assert "Expected failure but move was accepted" in result.detail
 
@@ -121,7 +131,9 @@ class TestReplayMove:
                 actor_name="Natalie Portman",
             ),
         )
-        result = await replay_move(mock_tmdb, "Chris Hemsworth", move, from_actor_id=1)
+        result = await replay_move(
+            mock_tmdb, "Chris Hemsworth", move, from_actor_id="1"
+        )
         assert result.passed is False
         assert "Movie ID mismatch" in result.detail
 
@@ -136,7 +148,9 @@ class TestReplayMove:
                 actor_name="Natalie Portmann",
             ),
         )
-        result = await replay_move(mock_tmdb, "Chris Hemsworth", move, from_actor_id=1)
+        result = await replay_move(
+            mock_tmdb, "Chris Hemsworth", move, from_actor_id="1"
+        )
         assert result.passed is False
         assert "Actor name mismatch" in result.detail
 

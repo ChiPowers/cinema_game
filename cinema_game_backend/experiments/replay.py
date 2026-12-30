@@ -24,7 +24,7 @@ async def replay_move(
     tmdb: TMDbClient,
     from_actor: str,
     move: RecordedMove,
-    from_actor_id: EntityId,
+    from_actor_id: EntityId | None,
     llm=None,
 ) -> MoveResult:
     """Replay a single move and compare against the expected outcome."""

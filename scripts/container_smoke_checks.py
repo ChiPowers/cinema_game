@@ -69,33 +69,50 @@ def main(scenario: str) -> None:
     # Read the schema directly: load_game reports 0 strikes for a row with no
     # strikes column, so it cannot tell whether the migration actually ran.
     with sqlite3.connect(DB_PATH) as conn:
-        columns = {row[1] for row in conn.execute("PRAGMA table_info(games)")}
+        columns = {row[1]: row[2] for row in conn.execute("PRAGMA table_info(games)")}
     check("games has strikes column", "strikes" in columns)
+    check("games has source column", "source" in columns)
+    check(
+        "actor ID columns are TEXT",
+        all(
+            columns.get(name) == "TEXT"
+            for name in ("start_actor_id", "end_actor_id", "current_actor_id")
+        ),
+        columns,
+    )
 
     if scenario == "legacy":
         game = database.load_game(LEGACY_GAME_ID)
         check("pre-strikes game still loads", game is not None)
         check("pre-strikes game has 0 strikes", game["strikes"] == 0, game["strikes"])
+        check(
+            "pre-string-ID game keeps its IDs as strings",
+            (game["start_actor"]["id"], game["end_actor"]["id"]) == ("1", "2"),
+            game,
+        )
+        check("pre-source game is a TMDb game", game["source"] == "tmdb", game)
 
     database.save_game(
         {
             "id": "smoke-game",
-            "start_actor": {"name": "A", "id": 1},
-            "end_actor": {"name": "B", "id": 2},
+            "start_actor": {"name": "A", "id": "1"},
+            "end_actor": {"name": "B", "id": "2"},
             "difficulty": "easy",
             "known_solution": [],
             "moves": [],
-            "current_actor": {"name": "A", "id": 1},
+            "current_actor": {"name": "A", "id": "1"},
             "status": "in_progress",
         }
     )
-    move = {"type": "movie", "title": "M", "id": 9}
-    database.update_game("smoke-game", [move], {"name": "C", "id": 3}, "in_progress", 1)
+    move = {"type": "movie", "title": "M", "id": "9"}
+    database.update_game(
+        "smoke-game", [move], {"name": "C", "id": "3"}, "in_progress", 1
+    )
     game = database.load_game("smoke-game")
     check(
         "save, update, load round trip",
         game["moves"] == [move]
-        and game["current_actor"]["id"] == 3
+        and game["current_actor"]["id"] == "3"
         and game["strikes"] == 1,
         game,
     )

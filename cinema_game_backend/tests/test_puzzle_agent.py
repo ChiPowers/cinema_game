@@ -253,7 +253,7 @@ class TestRandomWalk:
         path = await _random_walk(tmdb, start, hops=1, min_popularity=50.0)
 
         assert path is not None
-        assert path[-1]["id"] == 2
+        assert path[-1]["id"] == "2"
 
     async def test_movie_step_includes_metadata(self):
         start = make_person(id=1, name="Start")
@@ -274,7 +274,7 @@ class TestRandomWalk:
         movie_step = path[1]
         assert movie_step["title"] == "Cool Movie"
         assert movie_step["year"] == "2023"
-        assert movie_step["id"] == 100
+        assert movie_step["id"] == "100"
 
 
 # --- generate_puzzle ---
@@ -310,8 +310,20 @@ class TestGeneratePuzzle:
                 "cinema_game_backend.agents.puzzle_agent._has_short_path",
                 new_callable=AsyncMock,
                 return_value=False,
-            ):
+            ) as short_path:
                 result = await generate_puzzle(tmdb, "easy")
+
+        # The game stores string IDs; the TMDb client is still given integers.
+        assert result["start_actor"]["id"] == "1"
+        assert result["end_actor"]["id"] == "3"
+        assert [step["id"] for step in result["known_solution"]] == [
+            "1",
+            "100",
+            "2",
+            "101",
+            "3",
+        ]
+        assert short_path.await_args.args[1:3] == (1, 3)
 
         assert "start_actor" in result
         assert "end_actor" in result

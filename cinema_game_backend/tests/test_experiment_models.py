@@ -80,7 +80,7 @@ class TestRecordedMove:
         assert valid_move.movie == "12 Years a Slave"
         assert valid_move.actor == "Michael Fassbender"
         assert valid_move.expected.valid is True
-        assert valid_move.expected.movie_id == 76203
+        assert valid_move.expected.movie_id == "76203"
 
     def test_invalid_move_fields(self, invalid_move):
         assert invalid_move.movie == "Batman"
@@ -150,4 +150,4 @@ class TestSerialization:
         }
         game = RecordedGame(**raw)
         assert game.moves[0].expected.valid is True
-        assert game.moves[0].expected.movie_id == 1
+        assert game.moves[0].expected.movie_id == "1"
