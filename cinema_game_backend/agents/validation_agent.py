@@ -17,6 +17,8 @@ from reusable_llm_provider.providers import LLMGenerationError
 from ..config import MAX_MOVIE_SEARCH_CANDIDATES
 from ..matching import ActorMatch, find_actor_in_cast
 from ..models.game import Confidence, ValidationResult
+from ..models.ids import EntityId
+from ..tmdb_ids import from_tmdb
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +92,12 @@ def _resolve_actor(query: str, cast_names: list[str], llm=None) -> ActorMatch | 
 
 @traceable(run_type="tool", name="check_movie_candidate")
 async def _check_candidate(
-    tmdb: TMDbClient, movie, from_actor: str, from_actor_id: int, to_actor: str, llm
+    tmdb: TMDbClient,
+    movie,
+    from_actor: str,
+    from_actor_id: EntityId,
+    to_actor: str,
+    llm,
 ):
     """Fetch a candidate movie's cast and try to resolve both actors against it.
 
@@ -103,7 +110,8 @@ async def _check_candidate(
 
     from_match = _resolve_actor(from_actor, cast_names, llm)
     if from_match is not None and not any(
-        c.id == from_actor_id and c.name == from_match.matched_name for c in cast
+        from_tmdb(c.id) == from_actor_id and c.name == from_match.matched_name
+        for c in cast
     ):
         from_match = None
 
@@ -122,7 +130,7 @@ async def validate_move(
     movie_title: str,
     to_actor: str,
     *,
-    from_actor_id: int,
+    from_actor_id: EntityId,
     llm=None,
 ) -> ValidationResult:
     """
@@ -189,7 +197,7 @@ async def validate_move(
         valid=valid,
         explanation=explanation,
         confidence=Confidence.high,
-        movie_id=movie.id,
+        movie_id=from_tmdb(movie.id),
         movie_title=movie.title,
         movie_year=movie.year,
         poster_url=movie.poster_url,
@@ -198,6 +206,6 @@ async def validate_move(
         to_actor_found=to_match is not None,
         from_actor_name=from_match.matched_name if from_match else None,
         to_actor_name=to_match.matched_name if to_match else None,
-        to_actor_id=to_member.id if to_member else None,
+        to_actor_id=from_tmdb(to_member.id) if to_member else None,
         to_actor_profile_url=to_member.profile_url if to_member else None,
     )

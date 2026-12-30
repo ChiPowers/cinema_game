@@ -12,6 +12,7 @@ from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 from langsmith import traceable
 
 from ..config import DIFFICULTY_HOPS, MIN_ACTOR_POPULARITY, MOVIE_FILTERS
+from ..tmdb_ids import from_tmdb, to_tmdb
 
 
 @traceable(run_type="tool", name="shortcut_check")
@@ -94,7 +95,7 @@ async def _random_walk(
         {
             "type": "actor",
             "name": start_actor.name,
-            "id": start_actor.id,
+            "id": from_tmdb(start_actor.id),
             "profile_url": start_actor.profile_url,
         }
     ]
@@ -122,7 +123,7 @@ async def _random_walk(
             {
                 "type": "movie",
                 "title": movie.title,
-                "id": movie.id,
+                "id": from_tmdb(movie.id),
                 "year": movie.year,
                 "poster_url": movie.poster_url,
                 "backdrop_url": movie.backdrop_url,
@@ -162,7 +163,7 @@ async def _random_walk(
             {
                 "type": "actor",
                 "name": next_actor.name,
-                "id": next_actor.id,
+                "id": from_tmdb(next_actor.id),
                 "profile_url": next_actor.profile_url,
             }
         )
@@ -205,7 +206,7 @@ async def generate_puzzle(tmdb: TMDbClient, difficulty: str = "medium") -> dict:
         if not path or len(path) < 3:
             continue
         if await _has_short_path(
-            tmdb, path[0]["id"], path[-1]["id"], shortcut_threshold
+            tmdb, to_tmdb(path[0]["id"]), to_tmdb(path[-1]["id"]), shortcut_threshold
         ):
             continue
         break

@@ -6,6 +6,7 @@ from art_graph.cinema_data_providers.tmdb.client import TMDbClient
 
 from ..agents.validation_agent import validate_move
 from ..models.experiment import ExpectedSuccess, RecordedGame, RecordedMove
+from ..models.ids import EntityId
 
 
 @dataclass
@@ -23,7 +24,7 @@ async def replay_move(
     tmdb: TMDbClient,
     from_actor: str,
     move: RecordedMove,
-    from_actor_id: int,
+    from_actor_id: EntityId,
     llm=None,
 ) -> MoveResult:
     """Replay a single move and compare against the expected outcome."""

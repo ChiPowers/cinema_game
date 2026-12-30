@@ -2,14 +2,16 @@
 
 from pydantic import BaseModel
 
+from .ids import EntityId
+
 
 class ExpectedSuccess(BaseModel):
     """Expected outcome for a valid move."""
 
     valid: bool = True
-    movie_id: int
+    movie_id: EntityId
     movie_title: str
-    actor_id: int | None = None
+    actor_id: EntityId | None = None
     actor_name: str
 
 
@@ -31,6 +33,6 @@ class RecordedGame(BaseModel):
     """A complete recorded game session for regression testing."""
 
     start_actor: str
-    start_actor_id: int | None = None
+    start_actor_id: EntityId | None = None
     end_actor: str
     moves: list[RecordedMove]

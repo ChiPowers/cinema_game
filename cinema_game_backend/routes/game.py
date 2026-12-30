@@ -18,19 +18,29 @@ from ..models.game import (
     NewGameResponse,
     UndoResponse,
 )
+from ..models.ids import EntityId
+from ..tmdb_ids import from_tmdb
 
 router = APIRouter(prefix="/game", tags=["game"])
 
 
-async def _resolve_actor(tmdb: TMDbClient, name: str, fallback_id: int = 0) -> dict:
+async def _resolve_actor(
+    tmdb: TMDbClient, name: str, fallback_id: EntityId = 0
+) -> dict:
     """Look up an actor by name and return their TMDb ID + canonical name."""
     person = await tmdb.search_person(name)
     if person:
-        return {"name": person.name, "id": person.id, "profile_url": person.profile_url}
+        return {
+            "name": person.name,
+            "id": from_tmdb(person.id),
+            "profile_url": person.profile_url,
+        }
     return {"name": name, "id": fallback_id, "profile_url": None}
 
 
-def _reached_end(next_actor_id: int, next_actor_name: str, end_actor: dict) -> bool:
+def _reached_end(
+    next_actor_id: EntityId, next_actor_name: str, end_actor: dict
+) -> bool:
     """
     Win condition: compare by TMDb ID when available, fall back to normalised name.
     Handles typos and name variants (e.g. 'Brad Pitt' vs 'William Bradley Pitt').
