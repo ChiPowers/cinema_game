@@ -9,7 +9,6 @@ from .config import (
     BETA_SEED_EMAILS,
     INTERNAL_SECRET,
     NEXTAUTH_SECRET,
-    validate_llm_config,
 )
 from .database import init_db, seed_beta_users
 from .routes.auth import router as auth_router
@@ -30,11 +29,6 @@ async def lifespan(app: FastAPI):
     init_db()
     seed_beta_users(BETA_SEED_EMAILS)
     app.state.lookup, app.state.puzzle_maker = create_tmdb_source()
-    # Raises if LLM_PROVIDER is unset, unknown, its credentials are missing,
-    # or its backend is not installed. No route uses an LLM: names are matched
-    # by the data source (ADR 0011 §2). The check stays until what remains of
-    # the LLM plumbing is decided (ADR 0011's open questions).
-    validate_llm_config()
     yield
 
 

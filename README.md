@@ -56,7 +56,7 @@ Requires Python >=3.10, <3.15.
 poetry install
 ```
 
-This installs **no LLM backend** — the app will not start until you also install a provider extra. See [LLM provider](#llm-provider) below before running anything.
+This installs **no LLM backend**. The app needs none: no route uses an LLM. The LLM experiment harness and the functional tests do; see [LLM provider](#llm-provider) below.
 
 To also install dev tools (ruff, pytest):
 
@@ -78,7 +78,7 @@ poetry install --with dev,notebook
 
 ### LLM provider
 
-Cinema Game needs exactly one LLM backend to start; it does not pick one for you and it does not run without one.
+The app uses no LLM and starts without one. The LLM experiment harness and the functional tests need exactly one backend; nothing picks one for you.
 
 Install the extra for the provider you want:
 
@@ -114,7 +114,7 @@ Each provider also has its own optional model override — unset falls back to t
 
 There is no global `LLM_MODEL` any more. If your `secrets/.env` predates this change and still has one, it's inert — remove it.
 
-The configuration above is validated when the app starts, so a misconfigured deploy fails at rollout. No route uses the LLM: what a player types is matched by the data source (see [Architecture](#architecture)), and no name is sent to an LLM. The provider is built only by the LLM experiment harness and the functional tests. What remains of the LLM configuration is still to be decided.
+The configuration above is validated when a provider is built, not when the app starts. No route uses the LLM: what a player types is matched by the data source (see [Architecture](#architecture)), and no name is sent to an LLM. The provider is built only by the LLM experiment harness and the functional tests. What remains of the LLM configuration is still to be decided.
 
 The functional test suite exercises a real provider, so `make test-functional` needs both an installed extra and `LLM_PROVIDER` set — it cannot run against a bare install.
 
@@ -124,7 +124,7 @@ Copy `secrets/.env.example` to `secrets/.env` and fill in your keys:
 
 ```
 TMDB_API_KEY=...          # Required
-LLM_PROVIDER=anthropic    # Required — see LLM provider above
+LLM_PROVIDER=anthropic    # Only for the LLM experiment harness and functional tests
 ANTHROPIC_API_KEY=...     # Required when LLM_PROVIDER=anthropic
 ```
 
