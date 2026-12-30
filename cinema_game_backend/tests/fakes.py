@@ -7,10 +7,13 @@ from cinema_game_backend.sources.base import Movie, Person, Puzzle
 
 
 class FakeLookup:
-    """Answers each lookup from a table given up front, and records the casts asked for.
+    """Answers each lookup from a table given up front, and records the cast
+    matches asked for.
 
     How a source matches a typed name or title is the source's business, so the
     fake is told what each query returns; a query not in its table finds nothing.
+    In a cast, a typed name means the members of that name, ignoring case, or of
+    the name ``aliases`` gives for it.
     """
 
     def __init__(
@@ -19,11 +22,13 @@ class FakeLookup:
         names: dict[str, list[Person]] | None = None,
         titles: dict[str, list[Movie]] | None = None,
         casts: dict[EntityId, list[Person]] | None = None,
+        aliases: dict[str, str] | None = None,
     ) -> None:
         self.names = dict(names or {})
         self.titles = dict(titles or {})
         self.casts = dict(casts or {})
-        self.cast_requests: list[EntityId] = []
+        self.aliases = dict(aliases or {})
+        self.match_requests: list[tuple[EntityId, tuple[str, ...]]] = []
 
     async def persons_named(self, name: str) -> list[Person]:
         return list(self.names.get(name, []))
@@ -31,9 +36,20 @@ class FakeLookup:
     async def movies_titled(self, title: str) -> list[Movie]:
         return list(self.titles.get(title, []))
 
-    async def cast(self, movie_id: EntityId) -> list[Person]:
-        self.cast_requests.append(movie_id)
-        return list(self.casts.get(movie_id, []))
+    async def cast_members_named(
+        self, movie_id: EntityId, names: list[str]
+    ) -> dict[str, list[Person]]:
+        self.match_requests.append((movie_id, tuple(names)))
+        cast = self.casts.get(movie_id, [])
+        return {
+            typed: [
+                member
+                for member in cast
+                if member.name.casefold()
+                == self.aliases.get(typed, typed).strip().casefold()
+            ]
+            for typed in names
+        }
 
 
 class FakePuzzleMaker:

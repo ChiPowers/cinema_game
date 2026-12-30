@@ -1,15 +1,8 @@
 """Tests for validate_move against an in-memory data source."""
 
-from unittest.mock import create_autospec
-
 import pytest
-from reusable_llm_provider.providers import LLMProvider, LLMTransportError
 
-from cinema_game_backend.agents.validation_agent import (
-    NameMatchResult,
-    _llm_name_match,
-    validate_move,
-)
+from cinema_game_backend.agents.validation_agent import validate_move
 from cinema_game_backend.sources.base import Movie, Person
 
 from .fakes import FakeLookup
@@ -44,7 +37,16 @@ def thor_cast():
 
 @pytest.fixture
 def lookup(thor_cast):
-    return FakeLookup(titles={"Thor": [make_movie()]}, casts={"10195": thor_cast})
+    # The misspellings the source would match, as fuzzy matching does.
+    return FakeLookup(
+        titles={"Thor": [make_movie()]},
+        casts={"10195": thor_cast},
+        aliases={
+            "Natalie Portmen": "Natalie Portman",
+            "Kat Denings": "Kat Dennings",
+            "Chris Hemswerth": "Chris Hemsworth",
+        },
+    )
 
 
 class TestValidMove:
@@ -127,133 +129,6 @@ class TestMisspelledFinalActor:
         assert result.from_actor_name == "Chris Hemsworth"
 
 
-class TestLLMFallback:
-    """Tests for LLM fallback when fuzzy matching fails (e.g. nicknames)."""
-
-    @pytest.fixture
-    def apocalypse_now(self):
-        return FakeLookup(
-            titles={
-                "Apocalypse Now": [
-                    make_movie(
-                        title="Apocalypse Now",
-                        movie_id="28",
-                        year="1979",
-                        poster_url="https://images.example/apocalypse.jpg",
-                    )
-                ]
-            },
-            casts={
-                "28": make_cast(
-                    "Marlon Brando",
-                    "Martin Sheen",
-                    "Robert Duvall",
-                    "Frederic Forrest",
-                    "Sam Bottoms",
-                    "Laurence Fishburne",
-                    "Dennis Hopper",
-                )
-            },
-        )
-
-    @staticmethod
-    def make_llm(matched_name):
-        """A provider mock specced to the real LLMProvider contract.
-
-        ``create_autospec`` means any call to a method the real provider
-        does not define raises AttributeError, so this mock cannot keep
-        passing if production drifts off the library's interface.
-        ``invoke_structured`` contractually returns an instance of the
-        caller's own ``output_model``, so the mock builds one rather than
-        hardcoding a shape.
-        """
-        llm = create_autospec(LLMProvider, instance=True)
-        llm.invoke_structured.side_effect = lambda prompt, output_model: output_model(
-            matched_name=matched_name
-        )
-        return llm
-
-    @pytest.fixture
-    def mock_llm(self):
-        return self.make_llm("Laurence Fishburne")
-
-    async def test_nickname_resolved_by_llm(self, apocalypse_now, mock_llm):
-        result = await validate_move(
-            apocalypse_now,
-            "Marlon Brando",
-            "Apocalypse Now",
-            "Larry Fishburne",
-            from_actor_id="1",
-            llm=mock_llm,
-        )
-        assert result.valid is True
-        assert result.to_actor_found is True
-        assert result.to_actor_name == "Laurence Fishburne"
-
-    async def test_nickname_fails_without_llm(self, apocalypse_now):
-        result = await validate_move(
-            apocalypse_now,
-            "Marlon Brando",
-            "Apocalypse Now",
-            "Larry Fishburne",
-            from_actor_id="1",
-        )
-        assert result.valid is False
-        assert result.to_actor_found is False
-
-    async def test_llm_returns_null_match(self, apocalypse_now):
-        llm = self.make_llm(None)
-        result = await validate_move(
-            apocalypse_now,
-            "Marlon Brando",
-            "Apocalypse Now",
-            "Larry Fishburne",
-            from_actor_id="1",
-            llm=llm,
-        )
-        assert result.valid is False
-        assert result.to_actor_found is False
-        # The move must be rejected because the LLM was consulted and found
-        # no match -- not because the call failed. Without this, the test
-        # passes just as happily when the provider call raises.
-        llm.invoke_structured.assert_called_once()
-        _, output_model = llm.invoke_structured.call_args[0]
-        assert output_model is NameMatchResult
-
-    async def test_llm_exception_degrades_gracefully(self, apocalypse_now):
-        """A real API timeout arrives from the library already wrapped as
-        LLMGenerationError (see reusable_llm_provider's _wrap_errors), not as
-        a raw exception -- so that is what this simulates. LLMTransportError is
-        a subclass of LLMGenerationError, so raising it here still exercises
-        the same handling path."""
-        llm = create_autospec(LLMProvider, instance=True)
-        llm.invoke_structured.side_effect = LLMTransportError(
-            "anthropic", RuntimeError("API timeout")
-        )
-        result = await validate_move(
-            apocalypse_now,
-            "Marlon Brando",
-            "Apocalypse Now",
-            "Larry Fishburne",
-            from_actor_id="1",
-            llm=llm,
-        )
-        assert result.valid is False
-        assert result.to_actor_found is False
-
-    async def test_llm_not_called_when_fuzzy_matches(self, apocalypse_now, mock_llm):
-        result = await validate_move(
-            apocalypse_now,
-            "Marlon Brando",
-            "Apocalypse Now",
-            "Laurence Fishburne",
-            from_actor_id="1",
-            llm=mock_llm,
-        )
-        assert result.valid is True
-        mock_llm.invoke_structured.assert_not_called()
-
-
 class TestMovieMetadata:
     async def test_result_includes_movie_metadata(self, lookup):
         result = await validate_move(
@@ -317,7 +192,7 @@ class TestAmbiguousTitle:
         )
 
         assert result.valid is True
-        assert lookup.cast_requests == ["268"]
+        assert lookup.match_requests == [("268", ("Jack Nicholson", "Michael Keaton"))]
 
     async def test_no_candidate_matches_reports_failure_against_top_ranked(
         self, ambiguous
@@ -358,7 +233,7 @@ class TestAmbiguousTitle:
         )
 
         assert result.valid is False
-        assert lookup.cast_requests == ["1", "2"]
+        assert [movie_id for movie_id, _ in lookup.match_requests] == ["1", "2"]
 
 
 class TestActorIdentityAnchor:
@@ -400,16 +275,55 @@ class TestActorIdentityAnchor:
         assert result.to_actor_id == "2"
 
 
-class TestLLMNameMatchErrorHandling:
-    def test_generation_failure_degrades_to_none(self):
-        """A transient provider failure must not break the game."""
-        llm = create_autospec(LLMProvider, instance=True)
-        llm.invoke_structured.side_effect = LLMTransportError("anthropic", Exception())
-        assert _llm_name_match(llm, "bobby", ["Robert De Niro"]) is None
+class TestTheSourceMatchesNames:
+    """Who a typed name means in a cast is the source's to say (ADR 0011 §2)."""
 
-    def test_contract_drift_propagates(self):
-        """Calling a method the provider does not have must not be silent."""
-        llm = create_autospec(LLMProvider, instance=True)
-        llm.invoke_structured.side_effect = AttributeError("invoke_json")
-        with pytest.raises(AttributeError):
-            _llm_name_match(llm, "bobby", ["Robert De Niro"])
+    async def test_both_names_are_asked_about_in_one_request(self, lookup):
+        await validate_move(
+            lookup, "Chris Hemsworth", "Thor", "Natalie Portman", from_actor_id="1"
+        )
+
+        assert lookup.match_requests == [
+            ("10195", ("Chris Hemsworth", "Natalie Portman"))
+        ]
+
+    async def test_the_anchored_person_is_found_among_people_of_one_name(self):
+        lookup = FakeLookup(
+            titles={"Bandits": [make_movie(title="Bandits", movie_id="500")]},
+            casts={
+                "500": [
+                    Person(id="999", name="Chris Pine"),
+                    Person(id="64", name="Chris Pine"),
+                    Person(id="42", name="Cate Blanchett"),
+                ]
+            },
+        )
+
+        result = await validate_move(
+            lookup, "Chris Pine", "Bandits", "Cate Blanchett", from_actor_id="64"
+        )
+
+        assert result.valid is True
+        assert result.from_actor_name == "Chris Pine"
+        assert result.to_actor_id == "42"
+
+    async def test_a_name_the_source_does_not_match_is_not_found(self, lookup):
+        """No fallback of the game's own: a nickname the source cannot match
+        fails the move."""
+        result = await validate_move(
+            lookup, "Chris Hemsworth", "Thor", "Nat Portman", from_actor_id="1"
+        )
+
+        assert result.valid is False
+        assert result.to_actor_found is False
+
+    async def test_there_is_no_llm_to_pass(self, lookup):
+        with pytest.raises(TypeError):
+            await validate_move(
+                lookup,
+                "Chris Hemsworth",
+                "Thor",
+                "Natalie Portman",
+                from_actor_id="1",
+                llm=object(),
+            )

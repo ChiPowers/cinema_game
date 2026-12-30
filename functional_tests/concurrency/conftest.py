@@ -8,7 +8,6 @@ import pytest
 
 from cinema_game_backend import database
 from cinema_game_backend.dependencies import (
-    get_llm,
     get_lookup,
     get_puzzle_maker,
     require_auth,
@@ -38,9 +37,8 @@ def app_database(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def app_overrides():
-    """No data source, no LLM, and a fixed signed-in user."""
+    """No data source, and a fixed signed-in user."""
     app.dependency_overrides[get_lookup] = lambda: FakeLookup()
-    app.dependency_overrides[get_llm] = lambda: None
     app.dependency_overrides[require_auth] = lambda: {
         "sub": "test-user",
         "email": "test@example.com",

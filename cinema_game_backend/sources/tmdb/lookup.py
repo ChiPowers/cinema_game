@@ -7,6 +7,7 @@ from tmdb_cinema_graph.tmdb_models import Person as TMDbPerson
 from ...models.ids import EntityId
 from ..base import Movie, Person
 from .ids import from_tmdb, to_tmdb
+from .matching import find_actor_in_cast
 
 
 def _person(person: TMDbPerson) -> Person:
@@ -39,6 +40,18 @@ class TMDbLookup:
     async def movies_titled(self, title: str) -> list[Movie]:
         return [_movie(movie) for movie in await self.client.search_movies(title)]
 
-    async def cast(self, movie_id: EntityId) -> list[Person]:
+    async def cast_members_named(
+        self, movie_id: EntityId, names: list[str]
+    ) -> dict[str, list[Person]]:
+        """Fuzzy matching against the cast, as the TMDb service matches."""
         cast = await self.client.get_movie_cast(to_tmdb(movie_id))
-        return [_person(member) for member in cast]
+        cast_names = [member.name for member in cast]
+        found: dict[str, list[Person]] = {}
+        for typed in names:
+            match = find_actor_in_cast(typed, cast_names)
+            found[typed] = (
+                []
+                if match is None
+                else [_person(m) for m in cast if m.name == match.matched_name]
+            )
+        return found

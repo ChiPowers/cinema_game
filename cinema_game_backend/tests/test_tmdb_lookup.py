@@ -63,13 +63,46 @@ async def test_movies_titled_keeps_tmdbs_order(client):
     ]
 
 
-async def test_cast_asks_tmdb_by_integer_id_and_keeps_billing_order(client):
-    client.get_movie_cast.return_value = [
-        CastMember(id=2, name="Natalie Portman", order=1),
-        CastMember(id=1, name="Chris Hemsworth", order=0, profile_path="/h.jpg"),
-    ]
-    cast = await TMDbLookup(client).cast("10195")
+THOR_CAST = [
+    CastMember(id=1, name="Chris Hemsworth", order=0, profile_path="/h.jpg"),
+    CastMember(id=2, name="Natalie Portman", order=1),
+    CastMember(id=3, name="Kat Dennings", order=2),
+]
+
+
+async def test_cast_members_named_asks_tmdb_once_by_integer_id(client):
+    client.get_movie_cast.return_value = THOR_CAST
+
+    await TMDbLookup(client).cast_members_named(
+        "10195", ["Chris Hemsworth", "Natalie Portman"]
+    )
+
     client.get_movie_cast.assert_awaited_once_with(10195)
-    assert [person.id for person in cast] == ["2", "1"]
-    assert cast[1].name == "Chris Hemsworth"
-    assert cast[1].profile_url is not None
+
+
+async def test_cast_members_named_matches_each_typed_name(client):
+    client.get_movie_cast.return_value = THOR_CAST
+
+    found = await TMDbLookup(client).cast_members_named(
+        "10195", ["chris hemsworth", "Kat Denings", "Leonardo DiCaprio"]
+    )
+
+    assert found["chris hemsworth"] == [
+        Person(id="1", name="Chris Hemsworth", profile_url=THOR_CAST[0].profile_url)
+    ]
+    assert found["chris hemsworth"][0].profile_url is not None
+    assert [p.name for p in found["Kat Denings"]] == ["Kat Dennings"]
+    assert found["Leonardo DiCaprio"] == []
+
+
+async def test_cast_members_named_gives_everyone_of_the_matched_name(client):
+    """So that the game can tell two people of one name apart by ID."""
+    client.get_movie_cast.return_value = [
+        CastMember(id=999, name="Chris Pine", order=0),
+        CastMember(id=64, name="Chris Pine", order=1),
+        CastMember(id=42, name="Cate Blanchett", order=2),
+    ]
+
+    found = await TMDbLookup(client).cast_members_named("500", ["Chris Pine"])
+
+    assert [p.id for p in found["Chris Pine"]] == ["999", "64"]

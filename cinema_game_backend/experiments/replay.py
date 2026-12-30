@@ -24,11 +24,10 @@ async def replay_move(
     from_actor: str,
     move: RecordedMove,
     from_actor_id: EntityId | None,
-    llm=None,
 ) -> MoveResult:
     """Replay a single move and compare against the expected outcome."""
     result = await validate_move(
-        lookup, from_actor, move.movie, move.actor, from_actor_id=from_actor_id, llm=llm
+        lookup, from_actor, move.movie, move.actor, from_actor_id=from_actor_id
     )
 
     expected_valid = move.expected.valid
@@ -69,7 +68,6 @@ async def replay_move(
 async def replay_game(
     lookup: Lookup,
     game: RecordedGame,
-    llm=None,
 ) -> list[MoveResult]:
     """Replay all moves in a recorded game sequentially.
 
@@ -82,7 +80,7 @@ async def replay_game(
 
     for move in game.moves:
         result = await replay_move(
-            lookup, current_actor, move, from_actor_id=current_actor_id, llm=llm
+            lookup, current_actor, move, from_actor_id=current_actor_id
         )
         results.append(result)
 

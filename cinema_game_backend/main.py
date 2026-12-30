@@ -31,12 +31,10 @@ async def lifespan(app: FastAPI):
     seed_beta_users(BETA_SEED_EMAILS)
     app.state.lookup, app.state.puzzle_maker = create_tmdb_source()
     # Raises if LLM_PROVIDER is unset, unknown, its credentials are missing,
-    # or its backend is not installed. A container that cannot resolve
-    # nicknames must not start. The provider itself is built on first use --
-    # importing it costs ~773 ms, and the LLM is a fallback most games never
-    # reach, so it does not belong on the cold-start path.
+    # or its backend is not installed. No route uses an LLM: names are matched
+    # by the data source (ADR 0011 §2). The check stays until what remains of
+    # the LLM plumbing is decided (ADR 0011's open questions).
     validate_llm_config()
-    app.state.llm = None
     yield
 
 

@@ -6,7 +6,7 @@ from langsmith import get_current_run_tree, traceable
 
 from ..agents.validation_agent import validate_move
 from ..database import load_game, save_game, update_game
-from ..dependencies import get_llm, get_lookup, get_puzzle_maker, require_auth
+from ..dependencies import get_lookup, get_puzzle_maker, require_auth
 from ..models.game import (
     Actor,
     GameState,
@@ -105,7 +105,6 @@ async def make_move(
     game_id: str,
     body: MoveRequest,
     lookup: Lookup = Depends(get_lookup),
-    llm=Depends(get_llm),
     _user: dict = Depends(require_auth),
 ):
     game = await run_in_threadpool(load_game, game_id)
@@ -133,7 +132,6 @@ async def make_move(
         body.movie,
         body.next_actor,
         from_actor_id=from_actor_id,
-        llm=llm,
         langsmith_extra={"metadata": {"game_id": game_id}},
     )
 
