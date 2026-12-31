@@ -1,8 +1,8 @@
 """Shared pytest fixtures for functional tests.
 
 These tests exercise the provider named by LLM_PROVIDER with real
-credentials from secrets/.env. They make no calls to TMDb and use no TMDb
-data.
+credentials from secrets/.env. They make no calls to the game's data source
+and use none of its data.
 
 Functional tests are never run in CI — they require actual API credentials
 and external service access.

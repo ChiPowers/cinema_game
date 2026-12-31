@@ -67,13 +67,13 @@ run_scenario() {
       "$LEGACY_SQL"
   fi
 
-  # Placeholder credentials: startup only checks that the selected provider's
-  # variables are set, and no check here reaches TMDb or an LLM.
+  # Placeholder settings: startup only checks that they are set, and no
+  # check here reaches the data source (nothing serves DATA_SOURCE_URL) or an
+  # LLM.
   docker run -d --name "$name" -v "$name:/data" \
     -e NEXTAUTH_SECRET=smoke -e INTERNAL_SECRET=smoke-secret \
-    -e BETA_SEED_EMAILS=seed@example.com -e TMDB_API_KEY=smoke \
-    -e ANTHROPIC_API_KEY=smoke -e OPENAI_API_KEY=smoke \
-    -e VERTEX_PROJECT_ID=smoke -e VERTEX_LOCATION=smoke \
+    -e BETA_SEED_EMAILS=seed@example.com \
+    -e DATA_SOURCE_URL=http://127.0.0.1:9 \
     "$IMAGE" >/dev/null
 
   local status=0

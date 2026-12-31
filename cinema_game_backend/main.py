@@ -16,7 +16,6 @@ from .routes.auth import router as auth_router
 from .routes.game import router as game_router
 from .sources.base import SourceUnavailable
 from .sources.http import create_http_source
-from .sources.tmdb.client import create_tmdb_source
 
 
 @asynccontextmanager
@@ -31,17 +30,16 @@ async def lifespan(app: FastAPI):
         )
     init_db()
     seed_beta_users(BETA_SEED_EMAILS)
-    # With DATA_SOURCE_URL, the game reaches its source as a service (ADR
-    # 0011); without it, through the in-process TMDb adapter, as before.
+    # The game reaches its data source only as a service (ADR 0011).
     url = os.getenv("DATA_SOURCE_URL")
-    service = create_http_source(url) if url else None
-    if service is not None:
-        app.state.lookup = app.state.puzzle_maker = service
-    else:
-        app.state.lookup, app.state.puzzle_maker = create_tmdb_source()
+    if not url:
+        raise RuntimeError(
+            "DATA_SOURCE_URL environment variable is required but not set"
+        )
+    service = create_http_source(url)
+    app.state.lookup = app.state.puzzle_maker = service
     yield
-    if service is not None:
-        await service.aclose()
+    await service.aclose()
 
 
 # Version comes from the installed package metadata rather than a literal, so

@@ -7,14 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     POETRY_VIRTUALENVS_CREATE=false \
     POETRY_NO_INTERACTION=1 \
     POETRY_VERSION=2.5.1 \
-    TMDB_CACHE_DISABLE=true \
     DB_PATH=/data/cinema_game.db
 
 WORKDIR /app
 
-# git is required for poetry to install the tmdb-cinema-graph and
-# reusable-llm-provider dependencies, which are pinned to GitHub tags
-# rather than published to PyPI.
+# git is required for poetry to install the reusable-llm-provider
+# dependency, which is pinned to a GitHub tag rather than published to PyPI.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/* \
