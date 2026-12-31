@@ -66,7 +66,7 @@ async def validate_move(
     if not candidates:
         return ValidationResult(
             valid=False,
-            explanation=f"Movie '{movie_title}' not found on TMDb.",
+            explanation=f"Movie '{movie_title}' not found.",
             confidence=Confidence.high,
         )
 

@@ -8,7 +8,7 @@ Can you find it faster?
 
 ## How it works
 
-The backend generates a puzzle: a start actor, an end actor, and a guaranteed solution path. You play by naming a movie the current actor appeared in, then naming a co-star from that movie. Each move is verified in real time using TMDb data and fuzzy string matching — typos and minor misspellings are handled gracefully. An optional LLM fallback resolves harder cases like nicknames ("Larry" for "Laurence").
+The backend generates a puzzle: a start actor, an end actor, and a guaranteed solution path. You play by naming a movie the current actor appeared in, then naming a co-star from that movie. Each move is verified in real time by the game's data source, which matches what the player typed fuzzily — typos and minor misspellings are handled gracefully, though nicknames ("Larry" for "Laurence") are not.
 
 **Difficulty levels:**
 | Level | Hops | Notes |
@@ -22,10 +22,9 @@ The backend generates a puzzle: a start actor, an end actor, and a guaranteed so
 | Layer      | Technology                                                                                           |
 |------------|------------------------------------------------------------------------------------------------------|
 | Backend    | FastAPI (Python)                                                                                     |
-| Matching   | By the data source; the TMDb adapter uses [rapidfuzz](https://github.com/rapidfuzz/RapidFuzz) (Levenshtein + WRatio) |
+| Matching   | By the data source service                                                                           |
 | LLM provider | [reusable-llm-provider](https://github.com/newexo/reusable-llm-provider), validated at startup; no route uses it |
-| Movie data | TMDb API via [tmdb-cinema-graph](https://github.com/newexo/tmdb-cinema-graph-experiment)            |
-| TMDb cache | SQLAlchemy (SQLite locally, Postgres/MySQL in production)                                            |
+| Movie data | A data source service, reached over HTTP: today the TMDb service from [tmdb-cinema-graph](https://github.com/newexo/tmdb-cinema-graph-experiment) |
 | Database   | SQLite (game state)                                                                                  |
 | Tracing    | LangSmith (optional)                                                                                 |
 | Frontend   | Next.js, Tailwind CSS, Framer Motion ([separate repo](https://github.com/ChiPowers/cinema-frontend)) |
@@ -123,22 +122,12 @@ The functional test suite exercises a real provider, so `make test-functional` n
 Copy `secrets/.env.example` to `secrets/.env` and fill in your keys:
 
 ```
-TMDB_API_KEY=...          # Required
+DATA_SOURCE_URL=...       # Required — see below
 LLM_PROVIDER=anthropic    # Only for the LLM experiment harness and functional tests
 ANTHROPIC_API_KEY=...     # Required when LLM_PROVIDER=anthropic
 ```
 
-**TMDb cache** — one of these must be set or the app will refuse to start:
-
-| Variable | Effect |
-|----------|--------|
-| `TMDB_CACHE_URL=postgresql://user:pass@host/db` | Enable TMDb caching in any SQLAlchemy-supported database (Postgres, or `sqlite:////abs/path.db`). Takes precedence over `TMDB_CACHE_PATH` |
-| `TMDB_CACHE_PATH=/path/to/tmdb_cache.db` | Shorthand: SQLite-backed TMDb caching at the given path |
-| `TMDB_CACHE_DISABLE=true` | Run without caching (every request hits TMDb directly) |
-
-For local development, `TMDB_CACHE_DISABLE=true` is the simplest option. For production or heavy use, set `TMDB_CACHE_URL` to a database URL (Postgres is recommended on hosts with an ephemeral filesystem such as Cloud Run), or `TMDB_CACHE_PATH` to a writable SQLite file path — this dramatically reduces TMDb API calls. If both are set, `TMDB_CACHE_URL` wins and a warning is logged.
-
-**Data source as a service** — with `DATA_SOURCE_URL` set, the game reaches its data source as a service at that URL, through the HTTP adapter in `sources/http.py`, and builds no TMDb client; the TMDb key and cache settings above are then unused. Without it, the game uses the in-process TMDb adapter, as before.
+**The data source** — the game holds no movie data of its own, no data-source credentials and no cache. It reaches its data source as a service at `DATA_SOURCE_URL`, through the HTTP adapter in `sources/http.py`, and refuses to start without it.
 
 | Variable | Effect |
 |----------|--------|
@@ -272,9 +261,9 @@ docker run -p 8000:8000 \
   cinema-game-backend
 ```
 
-The API is then available at `http://localhost:8000`. The image sets `TMDB_CACHE_DISABLE=true` by default so it runs without any cache configuration; override with `TMDB_CACHE_URL` (e.g. a Postgres URL) for cached lookups, or with `TMDB_CACHE_PATH` plus a mounted volume so the SQLite cache file persists.
+The API is then available at `http://localhost:8000`, provided `secrets/.env` sets `DATA_SOURCE_URL` to a service the container can reach.
 
-The container's own SQLite files (`cinema_game.db`, and any TMDb cache path under `/app`) live inside the container's filesystem and are lost when the container is removed unless a volume is mounted.
+The container's own SQLite file (`cinema_game.db`) lives inside the container's filesystem and is lost when the container is removed unless a volume is mounted.
 
 ### Running both services with Docker Compose
 
@@ -372,15 +361,15 @@ game = export_game("some-game-id")
 print(game.model_dump_json(indent=2))
 ```
 
-### Replaying against live TMDb
+### Replaying against a data source
 
-Replay a recorded game through `validate_move` and compare actual vs expected outcomes:
+Replay a recorded game through `validate_move`, against a data source service, and compare actual vs expected outcomes:
 
 ```python
 from cinema_game_backend.experiments.replay import replay_game
-from cinema_game_backend.sources.tmdb.client import create_tmdb_source
+from cinema_game_backend.sources.http import create_http_source
 
-lookup, _ = create_tmdb_source()
+lookup = create_http_source("http://localhost:8080")
 results = await replay_game(lookup, game)
 
 for r in results:
@@ -398,17 +387,13 @@ poetry install --with notebook
 
 ## Architecture
 
-The backend uses **FastAPI dependency injection** to provide the data source. The game reaches its data source only through the `Lookup` and `PuzzleMaker` protocols in `sources/base.py`; `sources/tmdb/` implements both. At startup, `create_tmdb_source()` reads the cache configuration and builds the lookup and the puzzle maker over one shared client, either a `CachedTMDbClient` (backed by SQLAlchemy) or a plain `TMDbClient`; `validate_llm_config()` also runs at startup and fails fast if `LLM_PROVIDER` is unset, unrecognized, missing required credentials, or its extra isn't installed. No route uses the LLM provider. The lookup and the puzzle maker are injected into route handlers via `Depends()`.
+The backend uses **FastAPI dependency injection** to provide the data source. The game reaches its data source only through the `Lookup` and `PuzzleMaker` protocols in `sources/base.py`, and `sources/http.py` implements both over a source service's API (ADR 0011). At startup, `create_http_source()` builds one adapter for `DATA_SOURCE_URL`, which serves as both. No route uses an LLM. The lookup and the puzzle maker are injected into route handlers via `Depends()`.
 
 **Move validation** works in two stages. What the player typed is matched by the data source, and the game applies its rules to the answers (ADR 0011 §2):
-1. **Titles** — the source gives the films a typed title could mean, best first (TMDb may return several for an ambiguous title, e.g. "Batman"). The top-ranked candidate is checked first; if a title is ambiguous and the top-ranked film doesn't have both actors, the remaining candidates are walked in the source's own order until one does.
-2. **Names in a cast** — for each candidate, the source says whom each typed name means in its cast: everyone of the matched name, or nobody. The TMDb adapter matches with rapidfuzz (Levenshtein distance + WRatio), which resolves typos and minor misspellings but not nicknames ("Larry" for "Laurence"). No name is sent to an LLM.
+1. **Titles** — the source gives the films a typed title could mean, best first (there may be several for an ambiguous title, e.g. "Batman"). The top-ranked candidate is checked first; if a title is ambiguous and the top-ranked film doesn't have both actors, the remaining candidates are walked in the source's own order until one does.
+2. **Names in a cast** — for each candidate, the source says whom each typed name means in its cast: everyone of the matched name, or nobody. The TMDb service matches typos and minor misspellings, but not nicknames ("Larry" for "Laurence"). No name is sent to an LLM.
 
-The chain is anchored by TMDb person id, not name. `from_actor` must match the actor established by the puzzle's start actor or the previous move by TMDb id — a cast member who merely shares that name is rejected, even if the name matches exactly. `to_actor`'s id (and profile image) are read directly off the matched cast member and become the anchor for the next move; no separate actor search is performed.
-
-The TMDb cache layer lives in the [tmdb-cinema-graph](https://github.com/newexo/tmdb-cinema-graph-experiment) library. It caches people, movies, and credits in three tables. The caller (this app) owns the database engine and configuration — tmdb-cinema-graph has no opinion about which database backend is used. Cached data expires after 90 days (`TMDB_CACHE_MAX_AGE` in `sources/tmdb/client.py`), because TMDb's API terms forbid caching its data for longer than six months: older data is fetched again, and deleted from the cache when the backend starts.
-
-The backend deletes expired rows only at startup, and a failed deletion is logged without stopping it. Expired rows are never served, but they stay stored until the next successful deletion, so a backend running longer than about 90 days without a restart could keep TMDb data past the six-month limit. The app deliberately does not schedule deletions itself: a deletion scans the cache's tables, which can strain a large database, and a mistaken one could damage it. Whether, when and how to delete expired rows between restarts is for whoever operates the database to decide, under a responsible person's supervision.
+The chain is anchored by the source's person id, not name. `from_actor` must match the actor established by the puzzle's start actor or the previous move by id — a cast member who merely shares that name is rejected, even if the name matches exactly. `to_actor`'s id (and profile image) are read directly off the matched cast member and become the anchor for the next move; no separate actor search is performed.
 
 **Authentication** is a handshake between this repo and the frontend. The frontend uses NextAuth with the Google provider; after a successful Google sign-in, NextAuth's `session` callback mints an HS256 JWT signed with `NEXTAUTH_SECRET` and stores it on the browser session. The frontend attaches the JWT as `Authorization: Bearer <token>` on every `/game/*` request, and the backend's `require_auth` dependency decodes and verifies it using the same secret. A separate handshake runs during sign-in itself: the Next.js server (not the browser) calls `/auth/check-beta` with the user's email and the shared `INTERNAL_SECRET` in an `x-internal-secret` header, and the backend returns 200 only if the email is in the `beta_users` table. This two-call design separates the "who can authenticate" gate (Google plus `beta_users`) from the "who can call the API" gate (a valid HS256 token).
 

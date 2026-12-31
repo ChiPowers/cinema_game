@@ -36,13 +36,6 @@ class TestEnvironmentSetup:
             value = os.getenv(var)
             assert value, f"{var} required for LLM_PROVIDER={name} but not set"
 
-    def test_tmdb_api_key_present(self):
-        """Test that TMDb API key is set."""
-        load_cinema_game_env()
-        api_key = os.getenv("TMDB_API_KEY")
-        assert api_key is not None, "TMDB_API_KEY required but not set"
-        assert len(api_key) > 0, "TMDB_API_KEY is empty"
-
     def test_llm_provider_can_be_created(self):
         """Test that the LLM provider can be constructed from real credentials."""
         from cinema_game_backend.config import create_llm_provider

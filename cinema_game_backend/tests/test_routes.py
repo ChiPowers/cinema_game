@@ -268,7 +268,7 @@ class TestMakeMove:
         assert data["current_actor"]["name"] == "Michael Fassbender"
         assert data["current_actor"]["id"] == "17288"
         assert data["movie_title"] == "12 Years a Slave"
-        # from_actor is anchored by the current actor's TMDb id, not just name.
+        # from_actor is anchored by the current actor's id, not just name.
         assert mock_validate.call_args.kwargs["from_actor_id"] == "287"
 
     def test_invalid_move(self, client):

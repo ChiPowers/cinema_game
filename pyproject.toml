@@ -9,21 +9,18 @@ authors = [
 license = "MIT"
 readme = "README.md"
 # Upper bound is required: Poetry cannot resolve dependencies that cap
-# themselves at <4.0 against an unbounded range. The floor is 3.11.5 because
-# tmdb-cinema-graph requires it.
-requires-python = ">=3.11.5,<4.0"
+# themselves at <4.0 against an unbounded range.
+requires-python = ">=3.11,<4.0"
 dependencies = [
     "fastapi>=0.135.2,<0.136.0",
     "uvicorn>=0.30.0,<0.31.0",
     "python-dotenv>=1.0.0,<2.0.0",
     "pydantic>=2.12.5,<3.0.0",
     "langsmith>=0.8.18,<1.0.0",
-    "rapidfuzz>=3.12.0,<4.0.0",
     "pyjwt>=2.15.0,<3.0.0",
     "sqlalchemy>=2.0.51,<3.0.0",
     "psycopg[binary]>=3.2,<4.0",
     "httpx>=0.28.1,<0.29.0",
-    "tmdb-cinema-graph",
     "reusable-llm-provider",
 ]
 
@@ -45,7 +42,6 @@ packages = [{ include = "cinema_game_backend" }]
 # Source enrichment only. These two are git dependencies, not on PyPI; the
 # version constraint lives in [project.dependencies] above and the source here.
 [tool.poetry.dependencies]
-tmdb-cinema-graph = { git = "https://github.com/newexo/tmdb-cinema-graph-experiment.git", tag = "v0.1.0" }
 reusable-llm-provider = { git = "https://github.com/newexo/reusable-llm-provider.git", tag = "v0.9.2" }
 
 [tool.poetry.group.dev.dependencies]
